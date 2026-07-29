@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      A true-black window background, not just a black Compose surface. Without this the
+      system shows the default light window for a frame or two during launch, which reads
+      as a white flash on an AMOLED-dark app. The Compose theme cannot fix that frame.
+    -->
+    <style name="Theme.PicSift" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/picsift_surface</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+    </style>
+</resources>

@@ -1,0 +1,73 @@
+name: Android CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Test and build debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install the compile SDK platform
+        # Installed explicitly rather than relying on AGP's auto-download, which is the
+        # flakiest part of Android CI. Build-tools is left to AGP, which picks the version
+        # it actually wants -- pinning it here just invites a "package not found" failure.
+        run: sdkmanager --install "platforms;android-36"
+
+      - name: Set up Gradle
+        # There is no Gradle wrapper committed: the wrapper JAR is a binary that could not
+        # be generated in the authoring environment. setup-gradle provisions Gradle itself
+        # and puts it on PATH, so `gradle` below works without one. If Android Studio is
+        # ever installed locally it will generate a wrapper, and this can switch to ./gradlew.
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+
+      - name: Unit tests
+        run: gradle --no-daemon testDebugUnitTest
+
+      - name: Build debug APK
+        run: gradle --no-daemon assembleDebug
+
+      - name: Rename the APK to something identifiable
+        run: |
+          mkdir -p artifacts
+          cp app/build/outputs/apk/debug/app-debug.apk \
+             "artifacts/picsift-${{ github.run_number }}-$(git rev-parse --short HEAD).apk"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: picsift-debug-apk
+          path: artifacts/*.apk
+          if-no-files-found: error
+
+      - name: Upload test and lint reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-reports
+          path: |
+            app/build/reports/
+            app/build/outputs/logs/
+          if-no-files-found: ignore

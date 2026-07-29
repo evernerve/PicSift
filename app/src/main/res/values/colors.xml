@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Kept in sync with core/designsystem/Color.kt. Only the values the platform
+         itself needs (window background) live here; Compose owns the rest. -->
+    <color name="picsift_surface">#FF000000</color>
+</resources>

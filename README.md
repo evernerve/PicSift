@@ -30,10 +30,26 @@ architecture, stack rationale, screen specs, and staged delivery schedule, and
 | Stage | Contents | State |
 |---|---|---|
 | — | Plan, branding, launcher icon | ✅ Done |
-| 1 | Month grid · card deck · filmstrip · summary · trash pipeline | ⏳ Next |
+| 1a | Gradle + CI scaffold · permissions · MediaStore scan · month bucketing + tests | ✅ Done |
+| 1b | Hilt, Room, Coil · decision ledger · resume state | ⏳ Next |
+| 1c–1e | Month grid · card deck + filmstrip · summary · trash pipeline | ⬜ |
 | 2 | Video items · inline preview playback | ⬜ |
 | 3 | Trim sheet · background export · frame grab | ⬜ |
 | 4 | Motion polish · stats · onboarding · release signing | ⬜ |
+
+## Building
+
+There is no committed Gradle wrapper — the wrapper JAR is a binary that couldn't be
+generated in the authoring environment. CI provisions Gradle itself via
+`gradle/actions/setup-gradle`, so `gradle assembleDebug` works there without one. Push to
+`main` and the debug APK appears as a workflow artifact named `picsift-debug-apk`.
+
+Installing it on a phone over USB:
+
+```powershell
+adb install -r picsift-<run>-<sha>.apk
+adb logcat -s PicSift:V AndroidRuntime:E    # while reproducing a problem
+```
 
 ## Design principles
 
