@@ -10,7 +10,7 @@
 
       We declare the partial-access permission deliberately. Without it, a user on
       Android 14+ who taps "Select photos" leaves the app in a state where it silently
-      sees a subset of the gallery -- which would make every month count quietly wrong.
+      sees a subset of the gallery — which would make every month count quietly wrong.
       Declaring it lets us DETECT that case and say so out loud.
 
       There is no INTERNET permission, and there never will be. Nothing leaves the device.

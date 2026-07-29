@@ -19,6 +19,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Check XML resources are well formed
+        # Runs before anything expensive. A malformed resource otherwise fails two minutes
+        # into the Gradle build with an error that does not name the real cause; this fails
+        # in about a second and says exactly what is wrong.
+        run: python3 tools/check_xml.py
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
