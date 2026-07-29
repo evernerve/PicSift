@@ -5,6 +5,12 @@ import java.time.YearMonth
 enum class MediaType { IMAGE, VIDEO }
 
 /**
+ * A judgement on one item. SKIP is not a lesser KEEP: it explicitly defers the decision, and
+ * skipped items are replayed at the end of the month rather than counted as reviewed.
+ */
+enum class Decision { KEEP, DELETE, SKIP }
+
+/**
  * One gallery item, as read from MediaStore. Deliberately free of any `android.*` type
  * (no Uri) so the whole domain layer is unit-testable on the JVM without Robolectric --
  * the Uri is reconstructed from [id] and [type] at the point of use.

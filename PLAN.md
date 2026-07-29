@@ -109,12 +109,25 @@ Transformer supports `MediaItem.ClippingConfiguration` with `setStartPositionMs`
 
 | Concern | Choice | Why |
 |---|---|---|
-| DI | Hilt | Standard, compile-time safe, what CleanSweep uses |
+| DI | ~~Hilt~~ → **hand-rolled container** | Revised during Stage 1b — see note below |
 | Local DB | Room | Decision ledger + resume state + media cache |
 | Prefs | DataStore | Async, no ANR risk from SharedPreferences |
 | Background work | WorkManager | Trim exports must survive app death |
 | Navigation | Navigation Compose (type-safe routes) | — |
 | Build | Gradle KTS + version catalog, JDK 17, AGP 8.x | — |
+
+**Revision: no Hilt.** This plan originally specified Hilt because the reference project uses it.
+On implementation that proved to be the wrong call for an app this size: there are three
+injectable objects, one process, and no build variants needing different graphs. Hilt would add
+a Gradle plugin, an annotation processor, generated components, and a whole second class of build
+failure — in exchange for wiring that fits in fifteen lines (`AppContainer` in `PicSiftApp.kt`).
+That trade is especially bad here because CI is the only compiler, so every added codegen step is
+a failure mode we cannot reproduce locally. If a second module or swappable test graphs ever
+appear, introducing Hilt then is a contained change.
+
+**Revision: KSP version.** The reference project pairs Kotlin 2.2.20 with KSP `2.2.0-2.0.2`,
+which is an invalid combination — KSP's prefix must match the Kotlin version exactly. Verified
+against the KSP release list and pinned to `2.2.20-2.0.3`.
 
 ---
 

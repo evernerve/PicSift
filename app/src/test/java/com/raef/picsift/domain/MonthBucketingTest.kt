@@ -189,6 +189,57 @@ class MonthBucketingTest {
         assertEquals(emptyList<Any>(), MonthBucketing.bucket(emptyList(), utc, nowMs))
     }
 
+    // ---------- groupByMonth ----------
+
+    @Test
+    fun `groupByMonth returns months newest first with undated last`() {
+        // Ordering is part of this function's contract -- the month grid renders straight from
+        // the returned map, so a wrong order is a visibly wrong home screen.
+        val items = listOf(
+            item(id = 1, taken = julyMs - 400L * 24 * 60 * 60 * 1000),   // 2025-06
+            item(id = 2, taken = null),                                   // undated
+            item(id = 3, taken = julyMs),                                 // 2026-07
+            item(id = 4, taken = julyMs - 40L * 24 * 60 * 60 * 1000),     // 2026-06
+        )
+
+        val keys = MonthBucketing.groupByMonth(items, utc, nowMs).keys.toList()
+
+        assertEquals(
+            listOf(YearMonth.of(2026, 7), YearMonth.of(2026, 6), YearMonth.of(2025, 6), null),
+            keys,
+        )
+    }
+
+    @Test
+    fun `groupByMonth omits the undated key when nothing is undated`() {
+        val keys = MonthBucketing.groupByMonth(listOf(item(taken = julyMs)), utc, nowMs).keys
+        assertEquals(listOf<YearMonth?>(YearMonth.of(2026, 7)), keys.toList())
+    }
+
+    @Test
+    fun `groupByMonth keeps every item and never duplicates one`() {
+        val items = (1..30).map { i ->
+            item(id = i.toLong(), taken = if (i % 3 == 0) null else julyMs - i * 86_400_000L)
+        }
+        val grouped = MonthBucketing.groupByMonth(items, utc, nowMs)
+
+        val regrouped = grouped.values.flatten()
+        assertEquals(items.size, regrouped.size)
+        assertEquals(items.map { it.id }.toSet(), regrouped.map { it.id }.toSet())
+    }
+
+    @Test
+    fun `bucket order matches groupByMonth order`() {
+        val items = listOf(
+            item(id = 1, taken = null),
+            item(id = 2, taken = julyMs),
+            item(id = 3, taken = julyMs - 40L * 24 * 60 * 60 * 1000),
+        )
+        val groupedKeys = MonthBucketing.groupByMonth(items, utc, nowMs).keys.toList()
+        val bucketKeys = MonthBucketing.bucket(items, utc, nowMs).map { it.yearMonth }
+        assertEquals(groupedKeys, bucketKeys)
+    }
+
     @Test
     fun `total across buckets always equals the input size`() {
         // Invariant: bucketing partitions, it never drops or duplicates an item.

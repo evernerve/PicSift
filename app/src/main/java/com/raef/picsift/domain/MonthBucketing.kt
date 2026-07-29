@@ -78,24 +78,46 @@ object MonthBucketing {
             ?.let { yearMonthOf(it, zone) }
 
     /**
-     * Groups items into buckets, newest month first, with the undated bucket last.
+     * Groups items by month in display order: newest month first, undated last.
      *
-     * Undated goes last rather than first because it is the least interesting group to a
-     * user starting a cleanup, and putting an oddity at the top of the home screen would
+     * Undated goes last rather than first because it is the least interesting group to
+     * someone starting a cleanup, and putting an oddity at the top of the home screen would
      * make the app look broken.
+     *
+     * Returns a [LinkedHashMap] because the *order* is part of the contract here -- callers
+     * render straight from it, and a plain Map would leave that ordering to chance.
      */
-    fun bucket(items: List<MediaItem>, zone: ZoneId, nowMs: Long): List<MonthBucket> {
-        val grouped: Map<YearMonth?, List<MediaItem>> = items.groupBy { monthOf(it, zone, nowMs) }
+    fun groupByMonth(
+        items: List<MediaItem>,
+        zone: ZoneId,
+        nowMs: Long,
+    ): LinkedHashMap<YearMonth?, List<MediaItem>> {
+        val grouped = items.groupBy { monthOf(it, zone, nowMs) }
+        val ordered = LinkedHashMap<YearMonth?, List<MediaItem>>(grouped.size)
 
-        val dated = grouped.entries
+        grouped.entries
             .filter { it.key != null }
             .sortedByDescending { it.key }
-            .map { (ym, group) -> toBucket(ym, group) }
+            .forEach { ordered[it.key] = it.value }
 
-        val undated = grouped[null]?.takeIf { it.isNotEmpty() }?.let { toBucket(null, it) }
+        grouped[null]?.takeIf { it.isNotEmpty() }?.let { ordered[null] = it }
 
-        return if (undated != null) dated + undated else dated
+        return ordered
     }
+
+    /**
+     * Count/size summaries for an already-grouped gallery, preserving the grouping's order.
+     *
+     * Kept separate from [groupByMonth] so a caller that already holds the grouping does not
+     * re-derive it, and so this counting logic has exactly one implementation rather than
+     * being duplicated in whichever view model happens to need a tally.
+     */
+    fun summarise(grouped: Map<YearMonth?, List<MediaItem>>): List<MonthBucket> =
+        grouped.map { (ym, group) -> toBucket(ym, group) }
+
+    /** Convenience for callers holding a flat list: group, then summarise. */
+    fun bucket(items: List<MediaItem>, zone: ZoneId, nowMs: Long): List<MonthBucket> =
+        summarise(groupByMonth(items, zone, nowMs))
 
     private fun toBucket(ym: YearMonth?, group: List<MediaItem>) = MonthBucket(
         yearMonth = ym,

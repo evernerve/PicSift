@@ -31,8 +31,9 @@ architecture, stack rationale, screen specs, and staged delivery schedule, and
 |---|---|---|
 | — | Plan, branding, launcher icon | ✅ Done |
 | 1a | Gradle + CI scaffold · permissions · MediaStore scan · month bucketing + tests | ✅ Done |
-| 1b | Hilt, Room, Coil · decision ledger · resume state | ⏳ Next |
-| 1c–1e | Month grid · card deck + filmstrip · summary · trash pipeline | ⬜ |
+| 1b | Room decision ledger · Coil thumbnails · month grid home screen | ✅ Done |
+| 1c | Card deck · filmstrip · gestures · skip pile · undo | ⏳ Next |
+| 1d | Month summary · batch trash · resume polish | ⬜ |
 | 2 | Video items · inline preview playback | ⬜ |
 | 3 | Trim sheet · background export · frame grab | ⬜ |
 | 4 | Motion polish · stats · onboarding · release signing | ⬜ |
@@ -48,7 +49,13 @@ Installing it on a phone over USB:
 
 ```powershell
 adb install -r picsift-<run>-<sha>.apk
-adb logcat -s PicSift:V AndroidRuntime:E    # while reproducing a problem
+
+# Everything the app logs, filtered to just its process. Note the .debug suffix: debug
+# builds use applicationId com.raef.picsift.debug so they can coexist with a release build.
+adb logcat --pid=$(adb shell pidof com.raef.picsift.debug)
+
+# If it crashed on launch and there is no live process to attach to:
+adb logcat -b crash -d
 ```
 
 ## Design principles
@@ -65,8 +72,11 @@ adb logcat -s PicSift:V AndroidRuntime:E    # while reproducing a problem
 
 ## Tech
 
-Kotlin · Jetpack Compose · Material 3 Expressive · Hilt · Room · Coil 3 ·
+Kotlin · Jetpack Compose · Material 3 Expressive · Room · Coil 3 ·
 Media3 (ExoPlayer + Transformer) · WorkManager · Android 11+ (API 30–36)
+
+Dependency injection is a fifteen-line hand-rolled container, not Hilt — see the revision note
+in `PLAN.md` §2.7 for why.
 
 Full rationale for each choice — including why not Flutter — is in
 [`PLAN.md` §2](PLAN.md#2--stack--the-choices-and-the-arguments).

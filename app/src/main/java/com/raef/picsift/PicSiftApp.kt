@@ -1,0 +1,58 @@
+package com.raef.picsift
+
+import android.app.Application
+import android.content.Context
+import androidx.room.Room
+import coil3.ImageLoader
+import coil3.PlatformContext
+import coil3.SingletonImageLoader
+import coil3.video.VideoFrameDecoder
+import com.raef.picsift.data.db.PicSiftDatabase
+import com.raef.picsift.data.repository.DecisionRepository
+import com.raef.picsift.data.repository.MediaRepository
+
+/**
+ * Hand-rolled dependency container, deliberately instead of Hilt.
+ *
+ * The plan originally called for Hilt because the reference project uses it. On reflection
+ * that is the wrong call for an app this size: there are three injectable objects, one
+ * process, and no build variants that need different graphs. Hilt would add an annotation
+ * processor, a Gradle plugin, generated components, and a second class of build failure --
+ * in exchange for wiring that fits in fifteen lines. If this ever grows a second module or
+ * needs swappable test graphs, adding Hilt then is a contained change.
+ *
+ * Everything is lazy so nothing touches the disk on the launch path.
+ */
+class AppContainer(private val context: Context) {
+
+    private val database: PicSiftDatabase by lazy {
+        Room.databaseBuilder(context, PicSiftDatabase::class.java, PicSiftDatabase.NAME).build()
+    }
+
+    val media: MediaRepository by lazy { MediaRepository(context.contentResolver) }
+
+    val decisions: DecisionRepository by lazy { DecisionRepository(database.decisionDao()) }
+}
+
+class PicSiftApp : Application(), SingletonImageLoader.Factory {
+
+    lateinit var container: AppContainer
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        container = AppContainer(this)
+    }
+
+    /**
+     * A single shared ImageLoader for the whole app.
+     *
+     * VideoFrameDecoder is what lets a video render a still thumbnail without spinning up a
+     * player -- essential for the month grid and the filmstrip, where a dozen videos may be
+     * on screen at once and instantiating a player for each would be ruinous.
+     */
+    override fun newImageLoader(context: PlatformContext): ImageLoader =
+        ImageLoader.Builder(context)
+            .components { add(VideoFrameDecoder.Factory()) }
+            .build()
+}

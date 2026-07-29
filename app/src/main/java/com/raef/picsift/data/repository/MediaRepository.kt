@@ -1,0 +1,82 @@
+package com.raef.picsift.data.repository
+
+import android.content.ContentResolver
+import com.raef.picsift.data.MediaScanner
+import com.raef.picsift.domain.MonthBucketing
+import com.raef.picsift.domain.model.MediaItem
+import com.raef.picsift.domain.model.MonthBucket
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.time.YearMonth
+import java.time.ZoneId
+
+/**
+ * The result of one scan: items grouped by month in display order, the per-month tallies in
+ * that same order, plus scan telemetry.
+ *
+ * [buckets] is computed once here rather than by each consumer, so counting lives in the one
+ * tested place ([MonthBucketing.summarise]) instead of being reimplemented per screen.
+ */
+data class Gallery(
+    val monthsInOrder: LinkedHashMap<YearMonth?, List<MediaItem>>,
+    val buckets: List<MonthBucket>,
+    val totalItems: Int,
+    val totalBytes: Long,
+    val scanMillis: Long,
+) {
+    fun itemsFor(month: YearMonth?): List<MediaItem> = monthsInOrder[month].orEmpty()
+
+    companion object {
+        val Empty = Gallery(LinkedHashMap(), emptyList(), 0, 0L, 0L)
+    }
+}
+
+/**
+ * Scans MediaStore and holds the result in memory for the session.
+ *
+ * Caching the whole scan is a deliberate call, justified by measurement rather than instinct:
+ * on a real 14,000-item / 65 GB library the narrow-projection scan takes ~200 ms and the
+ * retained objects come to a couple of megabytes. Paging would buy little and cost a great
+ * deal of complexity, so it stays out until a device shows it is actually needed.
+ *
+ * The mutex prevents two concurrent refreshes from both walking the cursor -- cheap insurance
+ * against a double-triggered scan on a permission result plus a resume.
+ */
+class MediaRepository(resolver: ContentResolver) {
+
+    private val scanner = MediaScanner(resolver)
+    private val mutex = Mutex()
+
+    @Volatile
+    private var cached: Gallery? = null
+
+    suspend fun gallery(forceRefresh: Boolean = false): Gallery {
+        cached?.takeIf { !forceRefresh }?.let { return it }
+        return mutex.withLock {
+            cached?.takeIf { !forceRefresh } ?: scan().also { cached = it }
+        }
+    }
+
+    private suspend fun scan(): Gallery {
+        val startedAt = System.currentTimeMillis()
+        val items = scanner.scanAll()
+        // Zone and clock are captured once and passed in, so a scan is deterministic for a
+        // given input and the bucketing logic stays a pure, testable function.
+        val grouped = MonthBucketing.groupByMonth(
+            items = items,
+            zone = ZoneId.systemDefault(),
+            nowMs = startedAt,
+        )
+        return Gallery(
+            monthsInOrder = grouped,
+            buckets = MonthBucketing.summarise(grouped),
+            totalItems = items.size,
+            totalBytes = items.sumOf { it.sizeBytes },
+            scanMillis = System.currentTimeMillis() - startedAt,
+        )
+    }
+
+    fun invalidate() {
+        cached = null
+    }
+}

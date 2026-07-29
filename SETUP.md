@@ -81,6 +81,70 @@ Name it `picsift_a13`.
 
 ---
 
+## 3b. Installing an APK — the two routes
+
+### Route A: straight onto the phone, no PC tools at all
+
+Fastest way to just *see* the app. Everything the app reports on screen is readable this way.
+
+1. On the **phone**, open a browser and go to your repo → **Actions** → the latest green run.
+2. Under **Artifacts**, tap `picsift-debug-apk`. GitHub will ask you to sign in; artifacts on a
+   private repo need an authenticated session.
+3. It downloads a **.zip**. Open it with the phone's Files app and extract the `.apk` inside.
+4. Tap the `.apk`. Android will warn about installing from an unknown source — allow it for
+   your browser or Files app when prompted, then install.
+
+Limitation: no logs. If the app crashes on launch you get "PicSift keeps stopping" and
+nothing else, which tells neither of us anything useful. That's what Route B is for.
+
+### Route B: `adb` from the PC (~10 MB)
+
+**What `adb` is:** Android Debug Bridge — a single command-line program that runs on your PC
+and talks to a plugged-in phone over USB. It can install apps, stream the phone's live system
+log, and copy files. It is *not* part of Android Studio; it ships in a small standalone zip
+called **SDK platform-tools**.
+
+**Install it:**
+
+1. Download <https://dl.google.com/android/repository/platform-tools-latest-windows.zip>
+2. Unzip it to a simple path — `C:\platform-tools` is fine. There's no installer; the zip
+   *is* the installation.
+
+**Where you run the commands:** in **PowerShell on your PC**, not on the phone. Press
+`Win + X` and choose *Terminal* (or *Windows PowerShell*).
+
+**Then, with the phone plugged in and USB debugging on (step 4 below):**
+
+```powershell
+cd C:\platform-tools
+
+.\adb.exe devices          # should list your phone as "device"
+.\adb.exe install -r "C:\Users\raefl\Downloads\picsift-1-abc1234.apk"
+```
+
+The leading `.\` matters in PowerShell — it means "the adb.exe in this folder". Without it
+PowerShell looks only on the system PATH and reports that `adb` isn't recognised.
+
+To make `adb` work from any folder, add it to your PATH once:
+
+```powershell
+[Environment]::SetEnvironmentVariable(
+  "Path", $env:Path + ";C:\platform-tools", "User")
+```
+
+Then close and reopen the terminal, and plain `adb devices` works anywhere.
+
+**Reading logs while the app runs:**
+
+```powershell
+adb logcat --pid=$(adb shell pidof com.raef.picsift.debug)
+
+# Or, if it crashed and there's no live process to attach to:
+adb logcat -b crash -d
+```
+
+---
+
 ## 4. Set up your phone for direct install
 
 1. On the phone: **Settings → About phone → tap "Build number" seven times** to unlock
