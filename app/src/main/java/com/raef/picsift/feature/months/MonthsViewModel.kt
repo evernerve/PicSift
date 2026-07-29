@@ -8,6 +8,7 @@ import com.raef.picsift.data.repository.DecisionRepository
 import com.raef.picsift.data.repository.Gallery
 import com.raef.picsift.data.repository.MediaRepository
 import com.raef.picsift.data.repository.MonthProgress
+import com.raef.picsift.domain.stableSample
 import com.raef.picsift.domain.model.MediaItem
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -133,7 +134,11 @@ class MonthsViewModel(
                 skipped = p.skipped,
                 pendingDelete = p.pendingDelete,
                 pendingDeleteBytes = p.pendingDeleteBytes,
-                previews = itemsFor(bucket.yearMonth).take(4),
+                // Sampled across the whole month rather than taken from the front, so a tile
+                // represents the month instead of just its first few files. Seeded from the month
+                // key so the choice is stable: an unseeded sample would reshuffle the thumbnails
+                // on every recomposition and after every rescan.
+                previews = itemsFor(bucket.yearMonth).stableSample(count = 4, seed = key.hashCode()),
             )
         }
 

@@ -32,6 +32,21 @@ class DecisionRepository(private val dao: DecisionDao) {
             }
         }
 
+    /** Live decisions for one month, so the sweep screen re-derives itself as they change. */
+    fun decisionsFlow(month: YearMonth?): Flow<Map<Long, Decision>> =
+        dao.forMonthFlow(monthKey(month)).map { rows -> rows.toDecisionMap() }
+
+    /**
+     * Reverses the most recent uncommitted decision in this month.
+     *
+     * @return the media id that was reverted, or null if there was nothing to undo.
+     */
+    suspend fun undoLast(month: YearMonth?): Long? {
+        val last = dao.mostRecentUncommitted(monthKey(month)) ?: return null
+        dao.delete(last.mediaId)
+        return last.mediaId
+    }
+
     suspend fun record(item: MediaItem, month: YearMonth?, decision: Decision) {
         dao.upsert(
             DecisionEntity(
@@ -49,9 +64,17 @@ class DecisionRepository(private val dao: DecisionDao) {
     suspend fun clear(mediaId: Long) = dao.delete(mediaId)
 
     suspend fun decisionsFor(month: YearMonth?): Map<Long, Decision> =
-        dao.forMonth(monthKey(month)).associate { entity ->
-            entity.mediaId to runCatching { Decision.valueOf(entity.decision) }
-                .getOrDefault(Decision.SKIP)
+        dao.forMonth(monthKey(month)).toDecisionMap()
+
+    /**
+     * An unrecognised decision string degrades to SKIP rather than throwing. The column is
+     * durable data written by an older build; a value we cannot parse should push the item back
+     * into the queue to be judged again, never crash the screen or silently vanish.
+     */
+    private fun List<DecisionEntity>.toDecisionMap(): Map<Long, Decision> =
+        associate { entity ->
+            entity.mediaId to (Decision.entries.firstOrNull { it.name == entity.decision }
+                ?: Decision.SKIP)
         }
 
     companion object {

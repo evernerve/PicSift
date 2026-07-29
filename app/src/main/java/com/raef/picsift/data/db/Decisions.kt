@@ -60,6 +60,26 @@ interface DecisionDao {
     @Query("SELECT * FROM decisions WHERE yearMonth = :yearMonth")
     suspend fun forMonth(yearMonth: String): List<DecisionEntity>
 
+    @Query("SELECT * FROM decisions WHERE yearMonth = :yearMonth")
+    fun forMonthFlow(yearMonth: String): Flow<List<DecisionEntity>>
+
+    /**
+     * The decision to reverse when the user hits undo.
+     *
+     * The tie-break on mediaId is not decoration: swiping quickly produces several decisions
+     * inside the same millisecond, and ordering by timestamp alone would make "the last one"
+     * ambiguous — so undo would sometimes reverse a different card than the one just swiped.
+     */
+    @Query(
+        """
+        SELECT * FROM decisions
+        WHERE yearMonth = :yearMonth AND committed = 0
+        ORDER BY decidedAtMs DESC, mediaId DESC
+        LIMIT 1
+        """
+    )
+    suspend fun mostRecentUncommitted(yearMonth: String): DecisionEntity?
+
     @Query("SELECT * FROM decisions WHERE mediaId = :mediaId LIMIT 1")
     suspend fun byId(mediaId: Long): DecisionEntity?
 

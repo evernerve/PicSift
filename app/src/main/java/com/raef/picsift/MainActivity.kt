@@ -1,6 +1,7 @@
 package com.raef.picsift
 
 import android.os.Bundle
+import androidx.activity.compose.BackHandler
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -16,6 +17,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -26,6 +28,9 @@ import com.raef.picsift.core.permission.MediaAccess
 import com.raef.picsift.core.permission.MediaPermissions
 import com.raef.picsift.feature.months.MonthsScreen
 import com.raef.picsift.feature.months.MonthsViewModel
+import com.raef.picsift.feature.sweep.SweepScreen
+import com.raef.picsift.feature.sweep.SweepViewModel
+import java.time.YearMonth
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -37,48 +42,92 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-// Named Root, not App: PicSiftApp is the Application class that owns the dependency container.
+/**
+ * Two destinations, so navigation is a saved string rather than Navigation Compose.
+ *
+ * The whole library would buy route parsing, deep links and a back stack we do not need for a
+ * grid and a sweep screen. `null` here means "the month grid"; a month key means "sweeping that
+ * month". Stored via rememberSaveable so a rotation or process death returns to the same place.
+ */
+private const val MONTHS_ROUTE = ""
+
 @Composable
 private fun PicSiftRoot() {
     val context = LocalContext.current
     val container = remember { (context.applicationContext as PicSiftApp).container }
-    val vm: MonthsViewModel = viewModel(factory = MonthsViewModel.Factory(container))
-    val state by vm.state.collectAsState()
 
     var access by remember { mutableStateOf(MediaPermissions.current(context)) }
+    var route by rememberSaveable { mutableStateOf(MONTHS_ROUTE) }
+
+    val insets = Modifier.padding(WindowInsets.systemBars.asPaddingValues())
+
+    val monthsVm: MonthsViewModel = viewModel(factory = MonthsViewModel.Factory(container))
+    val monthsState by monthsVm.state.collectAsState()
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions(),
     ) {
         // The per-permission result map is ignored deliberately. On Android 14+ those booleans
         // cannot distinguish full access from a hand-picked subset; only re-reading the live
-        // permission state can. Trusting the callback is how apps end up believing they see
-        // the whole gallery when they see a fraction of it.
+        // permission state can.
         access = MediaPermissions.current(context)
-        if (access != MediaAccess.Denied) vm.load(forceRefresh = true)
+        if (access != MediaAccess.Denied) monthsVm.load(forceRefresh = true)
     }
 
-    // Access can change outside the app entirely -- the user may revoke or widen it in system
-    // settings and come straight back. Re-checking on every resume is the only way to notice.
+    // Access can change outside the app entirely -- revoked or widened in system settings, then
+    // straight back here. Re-checking on resume is the only way to notice.
     LifecycleResumeEffect(Unit) {
         val fresh = MediaPermissions.current(context)
         if (fresh != access) {
             access = fresh
-            if (fresh != MediaAccess.Denied) vm.load(forceRefresh = true)
+            if (fresh != MediaAccess.Denied) monthsVm.load(forceRefresh = true)
         }
         onPauseOrDispose { }
     }
 
     LaunchedEffect(Unit) {
-        if (access != MediaAccess.Denied) vm.load()
+        if (access != MediaAccess.Denied) monthsVm.load()
     }
 
-    MonthsScreen(
-        access = access,
-        state = state,
-        onRequestPermission = { permissionLauncher.launch(MediaPermissions.required()) },
-        onToggleCompleted = vm::toggleShowCompleted,
-        onRefresh = { vm.load(forceRefresh = true) },
-        modifier = Modifier.padding(WindowInsets.systemBars.asPaddingValues()),
+    if (route == MONTHS_ROUTE || access != MediaAccess.Full) {
+        MonthsScreen(
+            access = access,
+            state = monthsState,
+            onRequestPermission = { permissionLauncher.launch(MediaPermissions.required()) },
+            onToggleCompleted = monthsVm::toggleShowCompleted,
+            onRefresh = { monthsVm.load(forceRefresh = true) },
+            onOpenMonth = { card -> route = card.key },
+            modifier = insets,
+        )
+        return
+    }
+
+    val month: YearMonth? = remember(route) { parseMonthKey(route) }
+
+    // Keyed on the route so switching months builds a fresh view model rather than reusing one
+    // still holding the previous month's items.
+    val sweepVm: SweepViewModel = viewModel(
+        key = "sweep-$route",
+        factory = SweepViewModel.Factory(month, container),
+    )
+    val sweepState by sweepVm.state.collectAsState()
+
+    BackHandler { route = MONTHS_ROUTE }
+
+    SweepScreen(
+        month = month,
+        state = sweepState,
+        onDecide = sweepVm::decide,
+        onUndo = sweepVm::undo,
+        onFocus = sweepVm::focus,
+        onClose = { route = MONTHS_ROUTE },
+        modifier = insets,
     )
 }
+
+/**
+ * Route key back to a month. "undated" and anything unparseable both mean the undated bucket --
+ * a corrupted saved route should land somewhere valid rather than crash on restore.
+ */
+private fun parseMonthKey(key: String): YearMonth? =
+    runCatching { YearMonth.parse(key) }.getOrNull()

@@ -1,6 +1,7 @@
 package com.raef.picsift.feature.months
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,6 +49,7 @@ fun MonthsScreen(
     onRequestPermission: () -> Unit,
     onToggleCompleted: () -> Unit,
     onRefresh: () -> Unit,
+    onOpenMonth: (MonthCard) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -103,9 +105,7 @@ fun MonthsScreen(
                 verticalArrangement = Arrangement.spacedBy(Spacing.sm),
             ) {
                 items(state.visibleCards, key = { it.key }) { card ->
-                    // Not clickable yet, on purpose: the sweep screen is the next build, and an
-                    // inert tap target reads as a bug rather than as "coming soon".
-                    MonthTile(card = card)
+                    MonthTile(card = card, onClick = { onOpenMonth(card) })
                 }
             }
         }
@@ -173,11 +173,12 @@ private fun Header(
 }
 
 @Composable
-private fun MonthTile(card: MonthCard) {
+private fun MonthTile(card: MonthCard, onClick: () -> Unit) {
     Column(
         modifier = Modifier
             .clip(RoundedCornerShape(18.dp))
             .background(PicSiftColors.SurfaceContainer)
+            .clickable(onClick = onClick)
             // A finished month stays visible but recedes, so the eye lands on what is left
             // to do. Removing it outright would hide the sense of progress.
             .alpha(if (card.isComplete) 0.55f else 1f),
