@@ -26,6 +26,7 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.raef.picsift.PicSiftApp
 import com.raef.picsift.domain.model.Decision
+import com.raef.picsift.domain.model.EditKind
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -92,6 +93,10 @@ class TrimExportWorker(
                     yearMonthKey = monthKey,
                     decision = Decision.DELETE,
                     sizeBytes = sizeBytes,
+                    // Re-stamped on the upgrade so the filmstrip badge survives: this row replaces
+                    // the KEEP written when the edit was confirmed, and dropping the tag here would
+                    // quietly turn "trimmed, then binned" back into a plain deletion.
+                    edit = EditKind.of(trimmed = wasTrimmed, spedUp = speed != 1f),
                 )
             }
 

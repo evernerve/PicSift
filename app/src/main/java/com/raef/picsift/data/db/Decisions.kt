@@ -8,6 +8,8 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.RoomDatabase
 import androidx.room.Upsert
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -34,6 +36,8 @@ data class DecisionEntity(
     val decidedAtMs: Long,
     /** True once the item has actually been handed to the system trash. */
     val committed: Boolean,
+    /** TRIM | SPEED | TRIM_AND_SPEED, or null when the item was judged without being edited. */
+    val editTag: String? = null,
 )
 
 /** Per-month tallies, computed in SQL so the app never loads 14,000 rows to count them. */
@@ -118,9 +122,7 @@ interface DecisionDao {
 
 @Database(
     entities = [DecisionEntity::class],
-    version = 1,
-    // Schema export stays off until the first real migration exists. Turning it on now would
-    // only add build configuration and an untracked JSON file, with nothing to compare against.
+    version = 2,
     exportSchema = false,
 )
 abstract class PicSiftDatabase : RoomDatabase() {
@@ -129,5 +131,22 @@ abstract class PicSiftDatabase : RoomDatabase() {
     companion object {
         const val NAME = "picsift.db"
         const val UNDATED = "undated"
+
+        /**
+         * Adds `editTag` without touching a single existing row.
+         *
+         * A real migration rather than `fallbackToDestructiveMigration`, because this table holds
+         * every decision the user has ever made. Dropping it to add one nullable column would
+         * silently reset months of work — the kind of data loss nobody notices until they reopen a
+         * month they know they finished.
+         *
+         * `ADD COLUMN` with no default leaves existing rows at NULL, which is exactly right: those
+         * decisions were made before editing existed, so they carry no edit.
+         */
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE decisions ADD COLUMN editTag TEXT")
+            }
+        }
     }
 }

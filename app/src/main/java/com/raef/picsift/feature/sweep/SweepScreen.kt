@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -58,6 +59,7 @@ import com.raef.picsift.data.MediaScanner
 import com.raef.picsift.domain.SweepPhase
 import com.raef.picsift.domain.SweepState
 import com.raef.picsift.domain.model.Decision
+import com.raef.picsift.domain.model.EditKind
 import com.raef.picsift.domain.model.MediaItem
 import com.raef.picsift.domain.model.MediaType
 import java.time.YearMonth
@@ -476,7 +478,8 @@ private fun MediaCardContent(
 
         if (showMeta && item.type == MediaType.VIDEO) {
             Chip(
-                text = "▶ ${formatDuration(item.durationMs)}",
+                text = "▶ ${formatDuration(item.durationMs)}  ·  ${formatBytes(item.sizeBytes)}" +
+                    (resolutionLabel(item)?.let { "  ·  $it" } ?: ""),
                 tint = PicSiftColors.Trim,
                 modifier = Modifier.align(Alignment.TopStart).padding(Spacing.md),
             )
@@ -486,7 +489,12 @@ private fun MediaCardContent(
         // itself is unreadable at 8% brightness; a filename is not.
         if (showMeta && !privacy) {
             Chip(
-                text = "${item.displayName}  ·  ${formatBytes(item.sizeBytes)}",
+                text = if (item.type == MediaType.VIDEO) {
+                    item.displayName
+                } else {
+                    "${item.displayName}  ·  ${formatBytes(item.sizeBytes)}" +
+                        (resolutionLabel(item)?.let { "  ·  $it" } ?: "")
+                },
                 tint = PicSiftColors.OnSurfaceVariant,
                 modifier = Modifier
                     .align(Alignment.BottomStart)
@@ -616,16 +624,29 @@ private fun Filmstrip(state: SweepState, current: MediaItem?, onFocus: (MediaIte
         items(history, key = { "h${it.first.id}" }) { (item, decision) ->
             // onClick named explicitly: StripThumb's last parameter is `dim`, so a trailing lambda
             // would silently bind there instead.
-            StripThumb(item, decision, item.id == current?.id, onClick = { onFocus(item) })
+            StripThumb(
+                item = item,
+                badge = decision,
+                edit = state.editFor(item.id),
+                isCurrent = item.id == current?.id,
+                onClick = { onFocus(item) },
+            )
         }
         if (current != null) {
             item(key = "c${current.id}") {
-                StripThumb(item = current, badge = null, isCurrent = true, onClick = null)
+                StripThumb(item = current, badge = null, edit = null, isCurrent = true, onClick = null)
             }
         }
         items(upcoming, key = { "u${it.id}" }) { item ->
             // Dimmed so the eye is not pulled forward past the decision at hand.
-            StripThumb(item = item, badge = null, isCurrent = false, onClick = null, dim = true)
+            StripThumb(
+                item = item,
+                badge = null,
+                edit = null,
+                isCurrent = false,
+                onClick = null,
+                dim = true,
+            )
         }
     }
 }
@@ -634,6 +655,7 @@ private fun Filmstrip(state: SweepState, current: MediaItem?, onFocus: (MediaIte
 private fun StripThumb(
     item: MediaItem,
     badge: Decision?,
+    edit: EditKind?,
     isCurrent: Boolean,
     onClick: (() -> Unit)?,
     dim: Boolean = false,
@@ -670,19 +692,29 @@ private fun StripThumb(
             modifier = Modifier.align(Alignment.BottomStart).padding(3.dp),
         )
 
-        badge?.let {
-            val (glyph, color) = when (it) {
-                Decision.KEEP -> "✓" to PicSiftColors.Keep
-                Decision.DELETE -> "✕" to PicSiftColors.Delete
-                Decision.SKIP -> "↑" to PicSiftColors.Skip
+        badge?.let { decision ->
+            // Colour carries the verdict, glyph carries the detail. An edited clip that is also
+            // being replaced shows a rose badge with scissors: destined for the bin, and shortened
+            // on the way. Two facts in one mark, which is all a 50dp thumbnail has room for.
+            val color = when (decision) {
+                Decision.KEEP -> PicSiftColors.Keep
+                Decision.DELETE -> PicSiftColors.Delete
+                Decision.SKIP -> PicSiftColors.Skip
+            }
+            val glyph = edit?.glyph ?: when (decision) {
+                Decision.KEEP -> "✓"
+                Decision.DELETE -> "✕"
+                Decision.SKIP -> "↑"
             }
             Box(
                 Modifier
                     .align(Alignment.TopEnd)
                     .padding(3.dp)
-                    .size(18.dp)
-                    .clip(CircleShape)
-                    .background(color),
+                    .height(18.dp)
+                    .widthIn(min = 18.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(color)
+                    .padding(horizontal = if (edit == null) 0.dp else 4.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -751,6 +783,23 @@ private fun Message(text: String, color: Color) {
 private fun YearMonth?.label(): String {
     val ym = this ?: return "Undated"
     return "${ym.month.getDisplayName(TextStyle.FULL, Locale.getDefault())} ${ym.year}"
+}
+
+/**
+ * Human resolution rather than raw pixels: "1080p" means something at a glance in a way that
+ * "1920x1080" does not, and the numbers are frequently rotated anyway.
+ */
+private fun resolutionLabel(item: MediaItem): String? {
+    if (item.width <= 0 || item.height <= 0) return null
+    val shortEdge = minOf(item.width, item.height)
+    return when {
+        shortEdge >= 2160 -> "4K"
+        shortEdge >= 1440 -> "1440p"
+        shortEdge >= 1080 -> "1080p"
+        shortEdge >= 720 -> "720p"
+        shortEdge >= 480 -> "480p"
+        else -> "${item.width}x${item.height}"
+    }
 }
 
 private fun formatDuration(ms: Long?): String {

@@ -38,6 +38,7 @@ import com.raef.picsift.core.permission.MediaPermissions
 import com.raef.picsift.data.MediaScanner
 import com.raef.picsift.data.repository.DecisionRepository
 import com.raef.picsift.domain.model.Decision
+import com.raef.picsift.domain.model.EditKind
 import com.raef.picsift.feature.months.MonthCard
 import com.raef.picsift.feature.months.MonthsScreen
 import com.raef.picsift.feature.months.MonthsViewModel
@@ -279,7 +280,14 @@ private fun SweepRoute(
             // to DELETE once the new file verifiably exists — so a failed export leaves the original
             // kept and intact, which is the safe way round. Getting this backwards would condemn
             // footage on the strength of an export that never happened.
-            vm.decide(confirmation.item, Decision.KEEP)
+            vm.decide(
+                confirmation.item,
+                Decision.KEEP,
+                EditKind.of(
+                    trimmed = !confirmation.range.isWholeClip,
+                    spedUp = confirmation.speed != 1f,
+                ),
+            )
 
             // Enqueued rather than awaited: the point of trimming here is that it does not
             // interrupt the sweep.

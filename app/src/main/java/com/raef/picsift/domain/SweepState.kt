@@ -1,6 +1,7 @@
 package com.raef.picsift.domain
 
 import com.raef.picsift.domain.model.Decision
+import com.raef.picsift.domain.model.EditKind
 import com.raef.picsift.domain.model.MediaItem
 
 enum class SweepPhase {
@@ -32,6 +33,11 @@ data class SweepState(
     val decisions: Map<Long, Decision>,
     /** Set when the user taps a filmstrip thumbnail to revisit an earlier item. */
     val focusedId: Long? = null,
+    /**
+     * Which items were edited, and how. Kept beside the decisions rather than merged into them
+     * because an edit is a modifier on a keep, not a competing verdict.
+     */
+    val edits: Map<Long, EditKind> = emptyMap(),
 ) {
     /** Never judged at all. */
     val pending: List<MediaItem> = items.filter { decisions[it.id] == null }
@@ -99,6 +105,8 @@ data class SweepState(
             .take(limit)
 
     fun decisionFor(id: Long): Decision? = decisions[id]
+
+    fun editFor(id: Long): EditKind? = edits[id]
 
     companion object {
         val Empty = SweepState(emptyList(), emptyMap())

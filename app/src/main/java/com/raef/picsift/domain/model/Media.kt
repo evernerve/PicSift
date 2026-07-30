@@ -11,6 +11,29 @@ enum class MediaType { IMAGE, VIDEO }
 enum class Decision { KEEP, DELETE, SKIP }
 
 /**
+ * What was done to an item, on top of the decision.
+ *
+ * Separate from [Decision] rather than folded into it: an edit is a modifier on a keep, not an
+ * alternative to it. A trimmed clip is still kept — the edit says *how*, and collapsing the two
+ * would make "kept" and "kept but shortened" mutually exclusive states.
+ */
+enum class EditKind(val label: String, val glyph: String) {
+    TRIM("Trimmed", "✂"),
+    SPEED("Sped up", "»"),
+    TRIM_AND_SPEED("Trimmed & sped up", "✂»"),
+    ;
+
+    companion object {
+        fun of(trimmed: Boolean, spedUp: Boolean): EditKind? = when {
+            trimmed && spedUp -> TRIM_AND_SPEED
+            trimmed -> TRIM
+            spedUp -> SPEED
+            else -> null
+        }
+    }
+}
+
+/**
  * One gallery item, as read from MediaStore. Deliberately free of any `android.*` type
  * (no Uri) so the whole domain layer is unit-testable on the JVM without Robolectric --
  * the Uri is reconstructed from [id] and [type] at the point of use.

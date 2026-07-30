@@ -111,6 +111,7 @@ fun TrimSheet(
      * moves the playhead with it.
      */
     var playheadMs by remember(item.id) { mutableLongStateOf(0L) }
+    var playing by remember(item.id) { mutableStateOf(true) }
     LaunchedEffect(item.id) {
         while (true) {
             playheadMs = player.currentPosition.coerceIn(0L, duration.coerceAtLeast(0L))
@@ -126,8 +127,8 @@ fun TrimSheet(
      * between clipped and unclipped costs a visible hitch. A 100 ms poll overshoots the end point by
      * at most a frame or two on a preview, which nobody can perceive, and it never re-prepares.
      */
-    LaunchedEffect(range.startMs, range.endMs, dragging, item.id) {
-        if (dragging) return@LaunchedEffect
+    LaunchedEffect(range.startMs, range.endMs, dragging, playing, item.id) {
+        if (dragging || !playing) return@LaunchedEffect
         player.seekTo(range.startMs)
         player.play()
         while (true) {
@@ -163,6 +164,26 @@ fun TrimSheet(
                     style = MaterialTheme.typography.labelSmall,
                     color = PicSiftColors.OnSurfaceVariant,
                 )
+                Spacer(Modifier.width(Spacing.sm))
+                Box(
+                    Modifier
+                        .size(30.dp)
+                        .clip(RoundedCornerShape(15.dp))
+                        .background(PicSiftColors.SurfaceHigh)
+                        .clickable {
+                            playing = !playing
+                            if (playing) player.play() else player.pause()
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = if (playing) "❚❚" else "▶",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = PicSiftColors.Accent,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+
                 Spacer(Modifier.weight(1f))
                 Text(
                     text = "✕",
@@ -182,6 +203,13 @@ fun TrimSheet(
                 range = range,
                 playheadFraction = if (duration > 0L) playheadMs.toFloat() / duration else 0f,
                 activeHandleStart = activeHandle,
+                onSeek = { fraction ->
+                    // Scrubbing pauses, the way dragging a handle does. Playback resuming under your
+                    // finger while you are trying to find a frame is fighting you.
+                    player.pause()
+                    playing = false
+                    player.seekTo((fraction.coerceIn(0f, 1f) * duration).toLong())
+                },
                 onScrub = { fraction, movingStart, isDragging ->
                     val atMs = (fraction.coerceIn(0f, 1f) * duration).toLong()
                     val next = if (movingStart) {
@@ -310,6 +338,7 @@ private fun Scrubber(
     playheadFraction: Float,
     activeHandleStart: Boolean?,
     onScrub: (fraction: Float, movingStart: Boolean, isDragging: Boolean) -> Unit,
+    onSeek: (fraction: Float) -> Unit,
 ) {
     var widthPx by remember { mutableFloatStateOf(1f) }
     val density = LocalDensity.current
@@ -323,7 +352,13 @@ private fun Scrubber(
     // appeared welded to the ends.
     val currentRange by rememberUpdatedState(range)
     val currentScrub by rememberUpdatedState(onScrub)
+    val currentSeek by rememberUpdatedState(onSeek)
     val currentWidth by rememberUpdatedState(widthPx)
+
+    // How close a touch must land to count as grabbing a handle rather than scrubbing. Roughly a
+    // fingertip: generous enough that the handles stay easy to catch, tight enough that the rest of
+    // the bar is free for seeking.
+    val grabRadiusPx = with(density) { 26.dp.toPx() }
 
     Box(
         Modifier
@@ -342,18 +377,31 @@ private fun Scrubber(
                     val width = currentWidth.coerceAtLeast(1f)
                     val startX = currentRange.startFraction * width
                     val endX = currentRange.endFraction * width
-                    val movingStart =
-                        abs(down.position.x - startX) <= abs(down.position.x - endX)
+                    val toStart = abs(down.position.x - startX)
+                    val toEnd = abs(down.position.x - endX)
 
                     var lastX = down.position.x
-                    currentScrub(lastX / width, movingStart, true)
 
-                    horizontalDrag(down.id) { change ->
-                        lastX = change.position.x
+                    if (minOf(toStart, toEnd) <= grabRadiusPx) {
+                        // Near a handle: move it, as before.
+                        val movingStart = toStart <= toEnd
                         currentScrub(lastX / width, movingStart, true)
+                        horizontalDrag(down.id) { change ->
+                            lastX = change.position.x
+                            currentScrub(lastX / width, movingStart, true)
+                        }
+                        currentScrub(lastX / width, movingStart, false)
+                    } else {
+                        // Anywhere else: scrub the video. The bar showing where playback is should
+                        // also be the bar you use to get somewhere, which is what every video player
+                        // does — reserving the whole strip for the two handles made the most obvious
+                        // gesture on the screen do nothing.
+                        currentSeek(lastX / width)
+                        horizontalDrag(down.id) { change ->
+                            lastX = change.position.x
+                            currentSeek(lastX / width)
+                        }
                     }
-
-                    currentScrub(lastX / width, movingStart, false)
                 }
             },
     ) {
@@ -610,11 +658,12 @@ private fun estimateLine(item: MediaItem, range: TrimRange, speed: Float): Strin
         else -> "${formatSpeed(speed)} — ${formatTime(keptMs)} instead of ${formatTime(range.durationMs)}"
     }
 
-    // Speed changes force a re-encode: every frame has to be rebuilt, so the edit-list shortcut that
-    // makes a plain trim instant does not apply. Saying so up front is the difference between a wait
-    // that feels reasonable and one that feels broken.
-    val cost = if (speed == 1f) "usually instant for MP4" else "re-encodes, so give it a moment"
-    return "$what · saves roughly ${formatBytes(saved)} · $cost"
+    // A speed change forces a re-encode: every frame is rebuilt, so the edit-list shortcut that
+    // makes a plain trim near-instant cannot apply. Worth saying, because an unexplained wait feels
+    // broken. A plain trim gets no speed claim at all — whether it is instant depends on the codec,
+    // and promising otherwise sets people up to be disappointed.
+    val cost = if (speed == 1f) "" else " · re-encodes, so give it a moment"
+    return "$what · saves roughly ${formatBytes(saved)}$cost"
 }
 
 private fun formatSpeed(speed: Float): String =

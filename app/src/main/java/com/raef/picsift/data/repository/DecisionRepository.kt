@@ -4,6 +4,7 @@ import com.raef.picsift.data.db.DecisionDao
 import com.raef.picsift.data.db.DecisionEntity
 import com.raef.picsift.data.db.PicSiftDatabase
 import com.raef.picsift.domain.model.Decision
+import com.raef.picsift.domain.model.EditKind
 import com.raef.picsift.domain.model.MediaItem
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -36,6 +37,15 @@ class DecisionRepository(private val dao: DecisionDao) {
     fun decisionsFlow(month: YearMonth?): Flow<Map<Long, Decision>> =
         dao.forMonthFlow(monthKey(month)).map { rows -> rows.toDecisionMap() }
 
+    /** Which items carry an edit, and what kind. Unknown tags are dropped rather than guessed at. */
+    fun editsFlow(month: YearMonth?): Flow<Map<Long, EditKind>> =
+        dao.forMonthFlow(monthKey(month)).map { rows ->
+            rows.mapNotNull { row ->
+                val kind = EditKind.entries.firstOrNull { it.name == row.editTag }
+                if (kind == null) null else row.mediaId to kind
+            }.toMap()
+        }
+
     /**
      * Reverses the most recent uncommitted decision in this month.
      *
@@ -59,6 +69,7 @@ class DecisionRepository(private val dao: DecisionDao) {
         yearMonthKey: String,
         decision: Decision,
         sizeBytes: Long,
+        edit: EditKind? = null,
     ) {
         dao.upsert(
             DecisionEntity(
@@ -68,11 +79,17 @@ class DecisionRepository(private val dao: DecisionDao) {
                 sizeBytes = sizeBytes,
                 decidedAtMs = System.currentTimeMillis(),
                 committed = false,
+                editTag = edit?.name,
             )
         )
     }
 
-    suspend fun record(item: MediaItem, month: YearMonth?, decision: Decision) {
+    suspend fun record(
+        item: MediaItem,
+        month: YearMonth?,
+        decision: Decision,
+        edit: EditKind? = null,
+    ) {
         dao.upsert(
             DecisionEntity(
                 mediaId = item.id,
@@ -81,6 +98,7 @@ class DecisionRepository(private val dao: DecisionDao) {
                 sizeBytes = item.sizeBytes,
                 decidedAtMs = System.currentTimeMillis(),
                 committed = false,
+                editTag = edit?.name,
             )
         )
     }

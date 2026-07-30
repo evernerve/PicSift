@@ -11,6 +11,7 @@ import com.raef.picsift.data.repository.DecisionRepository
 import com.raef.picsift.data.repository.MediaRepository
 import com.raef.picsift.domain.SweepState
 import com.raef.picsift.domain.model.Decision
+import com.raef.picsift.domain.model.EditKind
 import com.raef.picsift.domain.model.MediaItem
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -116,14 +117,16 @@ class SweepViewModel(
     val state: StateFlow<SweepState> =
         combine(
             orderedItems,
-            decisions.decisionsFlow(month),
+            combine(decisions.decisionsFlow(month), decisions.editsFlow(month)) { d, e -> d to e },
             focusedId,
             optimistic,
-        ) { items, persisted, focused, overrides ->
+        ) { items, ledger, focused, overrides ->
+            val (persisted, edits) = ledger
             SweepState(
                 items = items,
                 decisions = persisted.applyOverrides(overrides),
                 focusedId = focused,
+                edits = edits,
             )
         }.stateIn(
             scope = viewModelScope,
@@ -154,12 +157,12 @@ class SweepViewModel(
      * deciding it must return them to the front of the queue rather than leaving them pinned to
      * a card they have already dealt with.
      */
-    fun decide(item: MediaItem, decision: Decision) {
+    fun decide(item: MediaItem, decision: Decision, edit: EditKind? = null) {
         // Applied before the coroutine, so the deck advances on this frame rather than after a
         // database round-trip.
         optimistic.value = optimistic.value + (item.id to decision)
         focusedId.value = null
-        viewModelScope.launch { decisions.record(item, month, decision) }
+        viewModelScope.launch { decisions.record(item, month, decision, edit) }
     }
 
     fun undo() {

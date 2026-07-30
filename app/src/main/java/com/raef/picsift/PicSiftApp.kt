@@ -30,7 +30,12 @@ import com.raef.picsift.data.repository.MediaRepository
 class AppContainer(private val context: Context) {
 
     private val database: PicSiftDatabase by lazy {
-        Room.databaseBuilder(context, PicSiftDatabase::class.java, PicSiftDatabase.NAME).build()
+        Room.databaseBuilder(context, PicSiftDatabase::class.java, PicSiftDatabase.NAME)
+            // No destructive fallback anywhere in this builder, deliberately. If a migration is ever
+            // missing, crashing loudly in development is far better than wiping the user's entire
+            // decision history in the field to make the schema fit.
+            .addMigrations(PicSiftDatabase.MIGRATION_1_2)
+            .build()
     }
 
     val media: MediaRepository by lazy { MediaRepository(context.contentResolver) }
