@@ -68,5 +68,8 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.coil.video)
 
+    implementation(libs.androidx.media3.exoplayer)
+    implementation(libs.androidx.media3.common)
+
     testImplementation(libs.junit)
 }

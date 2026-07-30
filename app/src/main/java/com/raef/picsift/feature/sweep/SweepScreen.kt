@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.media3.exoplayer.ExoPlayer
 import coil3.compose.AsyncImage
 import com.raef.picsift.core.designsystem.PicSiftColors
 import com.raef.picsift.core.designsystem.Spacing
@@ -67,6 +68,17 @@ fun SweepScreen(
 ) {
     var intent by remember { mutableStateOf(SwipeIntent()) }
     val current = state.current
+    val player = rememberSweepPlayer()
+
+    // Release the decoder as soon as the top card is not a video. Leaving a prepared player holding
+    // a codec while the user swipes through a run of photos wastes a scarce hardware resource --
+    // some devices allow only a handful of concurrent decoders.
+    LaunchedEffect(current?.id, current?.type) {
+        if (current == null || current.type != MediaType.VIDEO) {
+            player.stop()
+            player.clearMediaItems()
+        }
+    }
 
     Column(
         modifier = modifier
@@ -150,6 +162,7 @@ fun SweepScreen(
                 else -> CardDeck(
                     state = state,
                     current = current,
+                    player = player,
                     intent = intent,
                     onIntentChange = { intent = it },
                     onDecided = { decision ->
@@ -261,6 +274,7 @@ private fun TopBar(
 private fun CardDeck(
     state: SweepState,
     current: MediaItem,
+    player: ExoPlayer,
     intent: SwipeIntent,
     onIntentChange: (SwipeIntent) -> Unit,
     onDecided: (Decision) -> Unit,
@@ -291,7 +305,9 @@ private fun CardDeck(
                     // The scale and offset already convey depth; the alpha was doing harm.
                     .alpha(if (depth == 1) 0.88f else 0.5f),
             ) {
-                MediaCardContent(item = item, showMeta = false)
+                // Background cards never play. Only one card is being judged at a time, and a
+                // second decoder for something the user cannot properly see is pure waste.
+                MediaCardContent(item = item, showMeta = false, player = null)
             }
         }
 
@@ -302,7 +318,7 @@ private fun CardDeck(
             onDecided = onDecided,
             modifier = Modifier.fillMaxSize(),
         ) {
-            MediaCardContent(item = current, showMeta = true)
+            MediaCardContent(item = current, showMeta = true, player = player)
             DecisionWash(intent = intent)
         }
     }
@@ -369,15 +385,23 @@ private fun DecisionWash(intent: SwipeIntent) {
     }
 }
 
+/**
+ * @param player non-null only for the card being judged. A null player means "render the still
+ *   frame", which is what every background card wants.
+ */
 @Composable
-private fun MediaCardContent(item: MediaItem, showMeta: Boolean) {
+private fun MediaCardContent(item: MediaItem, showMeta: Boolean, player: ExoPlayer?) {
     Box(Modifier.fillMaxSize().background(PicSiftColors.SurfaceHigh)) {
-        AsyncImage(
-            model = MediaScanner.uriFor(item).toString(),
-            contentDescription = null,
-            contentScale = ContentScale.Fit,
-            modifier = Modifier.fillMaxSize(),
-        )
+        if (item.type == MediaType.VIDEO && player != null) {
+            VideoPreview(item = item, player = player, modifier = Modifier.fillMaxSize())
+        } else {
+            AsyncImage(
+                model = MediaScanner.uriFor(item).toString(),
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
 
         if (showMeta && item.type == MediaType.VIDEO) {
             // A still frame with no marking is indistinguishable from a photo, and the user needs

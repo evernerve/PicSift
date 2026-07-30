@@ -31,7 +31,23 @@ class SweepStateTest {
         dateModifiedSec = null,
         durationMs = null,
         displayName = "item_$id",
+        width = 4032,
+        height = 3024,
     )
+
+    @Test
+    fun `aspect ratio is derived from the reported dimensions`() {
+        assertEquals(4032f / 3024f, item(1L).aspectRatio!!, 0.0001f)
+    }
+
+    @Test
+    fun `aspect ratio is null when MediaStore reports no dimensions`() {
+        // Common enough to matter: without this guard the video surface would be asked to letterbox
+        // to a ratio of zero, or to divide by it.
+        assertNull(item(1L).copy(width = 0, height = 0).aspectRatio)
+        assertNull(item(1L).copy(width = 1920, height = 0).aspectRatio)
+        assertNull(item(1L).copy(width = 0, height = 1080).aspectRatio)
+    }
 
     private val items = (1L..5L).map { item(it) }
 

@@ -24,6 +24,7 @@ material3 = "1.4.0"
 coroutines = "1.10.2"
 room = "2.8.4"
 coil = "3.3.0"
+media3 = "1.9.2"
 
 # Test
 junit = "4.13.2"
@@ -58,6 +59,12 @@ androidx-room-compiler = { group = "androidx.room", name = "room-compiler", vers
 # the VideoFrameDecoder we need to render a thumbnail for a video without playing it.
 coil-compose = { group = "io.coil-kt.coil3", name = "coil-compose", version.ref = "coil" }
 coil-video = { group = "io.coil-kt.coil3", name = "coil-video", version.ref = "coil" }
+
+# ExoPlayer only. media3-ui is deliberately not included: PlayerView is a touch-handling View and
+# the card it would sit inside is entirely built around a drag gesture. A bare SurfaceView bound to
+# the player avoids that conflict and pulls in less.
+androidx-media3-exoplayer = { group = "androidx.media3", name = "media3-exoplayer", version.ref = "media3" }
+androidx-media3-common = { group = "androidx.media3", name = "media3-common", version.ref = "media3" }
 
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 
