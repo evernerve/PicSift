@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -69,6 +70,17 @@ fun MonthsScreen(
     onCycleSort: () -> Unit,
     onTogglePrivacy: () -> Unit,
     onOpenMonth: (MonthCard) -> Unit,
+    /**
+     * Hoisted so the scroll position survives opening a month.
+     *
+     * Held by the caller rather than remembered here: this composable leaves the composition
+     * entirely while you are sweeping, which would destroy any state it owned. Scrolling back to
+     * find your place every single time is the kind of small tax that makes an app tiring.
+     */
+    gridState: LazyGridState,
+    /** False once the tiles have staggered in, so returning from a month does not replay it. */
+    animateEntry: Boolean,
+    onEntryAnimated: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     PrivacyBrightness(enabled = state.privacy)
@@ -92,6 +104,15 @@ fun MonthsScreen(
             onTogglePrivacy = onTogglePrivacy,
         )
 
+        // Retire the entry animation once it has had time to play, so it happens on the first look
+        // at the grid and never again while navigating in and out of months.
+        if (animateEntry && state.visibleCards.isNotEmpty()) {
+            LaunchedEffect(Unit) {
+                delay(Motion.STAGGER_MAX_MS + 400L)
+                onEntryAnimated()
+            }
+        }
+
         when {
             state.error != null -> Notice("Scan failed", state.error, PicSiftColors.Delete)
 
@@ -114,6 +135,7 @@ fun MonthsScreen(
             )
 
             else -> LazyVerticalGrid(
+                state = gridState,
                 modifier = Modifier.weight(1f),
                 columns = GridCells.Fixed(2),
                 contentPadding = PaddingValues(
@@ -129,6 +151,7 @@ fun MonthsScreen(
                         card = card,
                         privacy = state.privacy,
                         index = index,
+                        animateEntry = animateEntry,
                         onClick = { onOpenMonth(card) },
                     )
                 }
@@ -251,9 +274,18 @@ private fun Header(
  * second the last tile just feels late.
  */
 @Composable
-private fun MonthTile(card: MonthCard, privacy: Boolean, index: Int, onClick: () -> Unit) {
-    var shown by remember(card.key) { mutableStateOf(false) }
+private fun MonthTile(
+    card: MonthCard,
+    privacy: Boolean,
+    index: Int,
+    animateEntry: Boolean,
+    onClick: () -> Unit,
+) {
+    // Starts already shown when the entry animation is over, so tiles do not replay their arrival
+    // every time you come back from sweeping a month.
+    var shown by remember(card.key) { mutableStateOf(!animateEntry) }
     LaunchedEffect(card.key) {
+        if (shown) return@LaunchedEffect
         delay((index * Motion.STAGGER_STEP_MS).coerceAtMost(Motion.STAGGER_MAX_MS).toLong())
         shown = true
     }

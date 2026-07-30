@@ -12,12 +12,14 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -37,6 +39,7 @@ import com.raef.picsift.feature.summary.SummaryViewModel
 import com.raef.picsift.feature.sweep.SweepScreen
 import com.raef.picsift.feature.sweep.SweepViewModel
 import com.raef.picsift.work.TrimExportWorker
+import kotlinx.coroutines.launch
 import java.time.YearMonth
 
 class MainActivity : ComponentActivity() {
@@ -74,6 +77,14 @@ private fun PicSiftRoot() {
     val monthsVm: MonthsViewModel = viewModel(factory = MonthsViewModel.Factory(container))
     val monthsState by monthsVm.state.collectAsState()
 
+    // Owned here, not inside MonthsScreen. MonthsScreen is removed from the composition while you
+    // sweep a month, so anything it remembered is gone by the time you come back — which is why the
+    // grid used to jump to the top and leave you hunting for where you were. This composable stays
+    // alive across every route change, so the position survives.
+    val monthsGridState = rememberLazyGridState()
+    var tilesHaveAnimated by rememberSaveable { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions(),
     ) {
@@ -107,10 +118,23 @@ private fun PicSiftRoot() {
             onRequestPermission = { permissionLauncher.launch(MediaPermissions.required()) },
             onToggleCompleted = monthsVm::toggleShowCompleted,
             onRefresh = { monthsVm.load(forceRefresh = true) },
-            onSetFilter = monthsVm::setFilter,
-            onCycleSort = monthsVm::cycleSort,
+            // Changing filter or sort produces a genuinely different list, so returning to the top
+            // is right there. Done in these handlers rather than a LaunchedEffect on the values,
+            // because such an effect would also fire when the screen re-enters composition and
+            // would undo the scroll restore we just added.
+            onSetFilter = { filter ->
+                monthsVm.setFilter(filter)
+                scope.launch { monthsGridState.scrollToItem(0) }
+            },
+            onCycleSort = {
+                monthsVm.cycleSort()
+                scope.launch { monthsGridState.scrollToItem(0) }
+            },
             onTogglePrivacy = monthsVm::togglePrivacy,
             onOpenMonth = onOpenMonth,
+            gridState = monthsGridState,
+            animateEntry = !tilesHaveAnimated,
+            onEntryAnimated = { tilesHaveAnimated = true },
             modifier = insets,
         )
     }
