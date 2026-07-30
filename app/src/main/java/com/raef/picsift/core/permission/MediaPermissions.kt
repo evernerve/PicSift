@@ -1,9 +1,11 @@
 package com.raef.picsift.core.permission
 
 import android.Manifest
+import android.app.Activity
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 
 /**
@@ -57,6 +59,16 @@ object MediaPermissions {
         // treat it as partial rather than pretending the gallery is fully visible.
         return if (images || video) MediaAccess.Partial else MediaAccess.Denied
     }
+
+    /**
+     * Whether Android will still show its own dialog.
+     *
+     * True means "ask again". False means either the user has never been asked, or they have
+     * refused and Android has stopped asking — the platform genuinely cannot distinguish those two,
+     * which is why the caller pairs this with its own record of having asked at least once.
+     */
+    fun shouldShowRationale(activity: Activity): Boolean =
+        required().any { ActivityCompat.shouldShowRequestPermissionRationale(activity, it) }
 
     private fun granted(context: Context, permission: String): Boolean =
         ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED

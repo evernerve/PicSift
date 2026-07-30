@@ -1,7 +1,13 @@
 package com.raef.picsift.feature.months
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -49,7 +55,6 @@ import com.raef.picsift.core.designsystem.Motion
 import com.raef.picsift.core.designsystem.PicSiftColors
 import com.raef.picsift.core.designsystem.PrivacyBrightness
 import com.raef.picsift.core.designsystem.Spacing
-import com.raef.picsift.core.permission.MediaAccess
 import com.raef.picsift.data.MediaScanner
 import com.raef.picsift.domain.model.MediaFilter
 import com.raef.picsift.domain.model.MediaItem
@@ -61,9 +66,7 @@ import kotlin.math.roundToInt
 
 @Composable
 fun MonthsScreen(
-    access: MediaAccess,
     state: MonthsUiState,
-    onRequestPermission: () -> Unit,
     onToggleCompleted: () -> Unit,
     onRefresh: () -> Unit,
     onSetFilter: (MediaFilter) -> Unit,
@@ -90,11 +93,6 @@ fun MonthsScreen(
             .fillMaxSize()
             .background(PicSiftColors.Surface),
     ) {
-        if (access != MediaAccess.Full) {
-            AccessGate(access, onRequestPermission, Modifier.padding(Spacing.lg))
-            return@Column
-        }
-
         Header(
             state = state,
             onToggleCompleted = onToggleCompleted,
@@ -116,8 +114,10 @@ fun MonthsScreen(
         when {
             state.error != null -> Notice("Scan failed", state.error, PicSiftColors.Delete)
 
-            state.loading && state.cards.isEmpty() ->
-                Notice("Reading your gallery…", "A single pass over MediaStore.")
+            // A skeleton rather than a spinner. It shows the shape of what is coming, so the screen
+            // does not visibly jump from "message" to "grid", and on a large library the wait reads
+            // as the app filling in rather than the app thinking.
+            state.loading && state.cards.isEmpty() -> LoadingSkeleton(Modifier.weight(1f))
 
             state.cards.isEmpty() -> Notice(
                 "Nothing here",
@@ -398,6 +398,55 @@ private fun MonthTile(
     }
 }
 
+/**
+ * Placeholder tiles that breathe while the gallery is read.
+ *
+ * Deliberately the same shape and spacing as the real grid, so when the data lands nothing moves —
+ * the placeholders simply become content. A centred spinner would give no sense of what is loading
+ * and would make the arrival feel like a jump cut.
+ */
+@Composable
+private fun LoadingSkeleton(modifier: Modifier = Modifier) {
+    val pulse = rememberInfiniteTransition(label = "skeleton")
+    val alpha by pulse.animateFloat(
+        initialValue = 0.35f,
+        targetValue = 0.7f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(900, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "skeletonAlpha",
+    )
+
+    Column(
+        modifier = modifier.padding(horizontal = Spacing.md),
+        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+    ) {
+        repeat(3) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                repeat(2) {
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(PicSiftColors.SurfaceContainer.copy(alpha = alpha)),
+                    ) {
+                        Box(Modifier.fillMaxWidth().aspectRatio(1.25f))
+                        Box(
+                            Modifier
+                                .padding(Spacing.md)
+                                .fillMaxWidth(0.6f)
+                                .height(12.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(PicSiftColors.SurfaceHigh),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun PreviewCollage(previews: List<MediaItem>, privacy: Boolean, modifier: Modifier = Modifier) {
     Row(modifier.background(PicSiftColors.SurfaceHigh)) {
@@ -557,57 +606,6 @@ private fun IconPill(glyph: String, tint: Color, onClick: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         Text(glyph, style = MaterialTheme.typography.titleMedium, color = tint)
-    }
-}
-
-@Composable
-private fun AccessGate(
-    access: MediaAccess,
-    onRequestPermission: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val partial = access == MediaAccess.Partial
-    Column(modifier) {
-        Spacer(Modifier.height(Spacing.xl))
-        Text("PicSift", style = MaterialTheme.typography.displaySmall, color = PicSiftColors.OnSurface)
-        Spacer(Modifier.height(Spacing.lg))
-        Text(
-            text = if (partial) {
-                "Only part of your gallery is visible"
-            } else {
-                "PicSift needs to read your gallery"
-            },
-            style = MaterialTheme.typography.headlineSmall,
-            color = PicSiftColors.OnSurface,
-        )
-        Spacer(Modifier.height(Spacing.sm))
-        Text(
-            text = if (partial) {
-                "You granted access to a hand-picked selection, so every month count would be " +
-                    "incomplete and misleading. PicSift needs the whole library to tell you what a " +
-                    "month actually holds."
-            } else {
-                "Photos and videos are read on-device only. This app has no network permission at " +
-                    "all, so nothing can leave your phone."
-            },
-            style = MaterialTheme.typography.bodyMedium,
-            color = PicSiftColors.OnSurfaceVariant,
-        )
-        Spacer(Modifier.height(Spacing.lg))
-        Box(
-            Modifier
-                .clip(RoundedCornerShape(16.dp))
-                .background(if (partial) PicSiftColors.Skip else PicSiftColors.Accent)
-                .clickable(onClick = onRequestPermission)
-                .padding(horizontal = Spacing.lg, vertical = Spacing.md),
-        ) {
-            Text(
-                text = if (partial) "Grant full access" else "Grant access",
-                style = MaterialTheme.typography.titleMedium,
-                color = PicSiftColors.Surface,
-                fontWeight = FontWeight.Bold,
-            )
-        }
     }
 }
 

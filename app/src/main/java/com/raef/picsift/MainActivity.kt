@@ -1,6 +1,12 @@
 package com.raef.picsift
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -34,6 +40,8 @@ import com.raef.picsift.data.repository.DecisionRepository
 import com.raef.picsift.feature.months.MonthCard
 import com.raef.picsift.feature.months.MonthsScreen
 import com.raef.picsift.feature.months.MonthsViewModel
+import com.raef.picsift.feature.onboarding.PermissionScreen
+import com.raef.picsift.feature.onboarding.WelcomeScreen
 import com.raef.picsift.feature.summary.SummaryScreen
 import com.raef.picsift.feature.summary.SummaryViewModel
 import com.raef.picsift.feature.sweep.SweepScreen
@@ -69,8 +77,18 @@ private fun PicSiftRoot() {
     val context = LocalContext.current
     val container = remember { (context.applicationContext as PicSiftApp).container }
 
+    val prefs = remember { container.prefs }
+
     var access by remember { mutableStateOf(MediaPermissions.current(context)) }
     var route by rememberSaveable { mutableStateOf(MONTHS_ROUTE) }
+
+    // Onboarding is shown once, and only when it is actually useful. Someone reinstalling over an
+    // existing grant already has permission and has seen the app before -- walking them through a
+    // welcome tour would be pure interaction cost, which is exactly what the research warns about.
+    var showWelcome by rememberSaveable {
+        mutableStateOf(!prefs.hasOnboarded && MediaPermissions.current(context) != MediaAccess.Full)
+    }
+    var deniedThisSession by rememberSaveable { mutableStateOf(false) }
 
     val insets = Modifier.padding(WindowInsets.systemBars.asPaddingValues())
 
@@ -91,7 +109,11 @@ private fun PicSiftRoot() {
         // The per-permission result map is ignored deliberately. On Android 14+ those booleans
         // cannot distinguish full access from a hand-picked subset; only re-reading the live
         // permission state can.
+        prefs.hasRequestedMediaAccess = true
         access = MediaPermissions.current(context)
+        // Remembered so the rationale can change tone on a second attempt rather than repeating
+        // itself word for word, which reads as the app not listening.
+        if (access != MediaAccess.Full) deniedThisSession = true
         if (access != MediaAccess.Denied) monthsVm.load(forceRefresh = true)
     }
 
@@ -113,9 +135,7 @@ private fun PicSiftRoot() {
     @Composable
     fun Months(onOpenMonth: (MonthCard) -> Unit) {
         MonthsScreen(
-            access = access,
             state = monthsState,
-            onRequestPermission = { permissionLauncher.launch(MediaPermissions.required()) },
             onToggleCompleted = monthsVm::toggleShowCompleted,
             onRefresh = { monthsVm.load(forceRefresh = true) },
             // Changing filter or sort produces a genuinely different list, so returning to the top
@@ -139,8 +159,34 @@ private fun PicSiftRoot() {
         )
     }
 
+    if (showWelcome) {
+        WelcomeScreen(
+            onContinue = {
+                prefs.hasOnboarded = true
+                showWelcome = false
+            },
+            modifier = insets,
+        )
+        return
+    }
+
     if (access != MediaAccess.Full) {
-        Months(onOpenMonth = {})
+        // Android stops showing its dialog after a refusal, and shouldStillAsk cannot tell that
+        // apart from "never asked". Combining the OS signal with our own record of having asked is
+        // the only way to know whether tapping the button will do anything -- and a button that
+        // silently does nothing is how an app loses someone at the first screen.
+        val activity = context.findActivity()
+        val canStillAsk = activity == null ||
+            !prefs.hasRequestedMediaAccess ||
+            MediaPermissions.shouldShowRationale(activity)
+
+        PermissionScreen(
+            permanentlyDenied = !canStillAsk && deniedThisSession,
+            partial = access == MediaAccess.Partial,
+            onGrant = { permissionLauncher.launch(MediaPermissions.required()) },
+            onOpenSettings = { context.openAppSettings() },
+            modifier = insets,
+        )
         return
     }
 
@@ -296,3 +342,20 @@ private fun SummaryRoute(
  */
 private fun parseMonthKey(key: String): YearMonth? =
     runCatching { YearMonth.parse(key) }.getOrNull()
+
+/** Compose's LocalContext can be a wrapper, so the Activity has to be unwrapped rather than cast. */
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
+/** Opens this app's page in system settings, the only route left once Android stops asking. */
+private fun Context.openAppSettings() {
+    startActivity(
+        Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.fromParts("package", packageName, null),
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    )
+}
