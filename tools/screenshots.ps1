@@ -46,8 +46,13 @@ function Invoke-Adb {
     return (& $adb @AdbArgs 2>&1 | Out-String)
 }
 
-if ((Invoke-Adb devices) -notmatch "`tdevice") {
-    throw "No authorised phone detected. Plug it in and accept the USB debugging prompt."
+# Same trimming as install.ps1: a trailing carriage return on each line breaks any anchored match.
+$entries = (Invoke-Adb devices) -split "`r?`n" |
+    ForEach-Object { $_.Trim() } |
+    Where-Object { $_ -and $_ -notmatch '^List of devices' -and $_ -notmatch '^\*' }
+
+if (-not ($entries | Where-Object { $_ -match '\sdevice$' })) {
+    throw "No authorised phone detected. Run .\tools\install.ps1 first — it explains what to switch on."
 }
 
 $outDir = Join-Path $PSScriptRoot "..\docs\screenshots"

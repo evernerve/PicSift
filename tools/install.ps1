@@ -65,14 +65,46 @@ function Invoke-Adb {
 }
 
 # --- Is a phone actually attached and authorised? ---------------------------------
-$devices = (Invoke-Adb devices) -split "`n" | Select-Object -Skip 1 | Where-Object { $_ -match '\S' }
-$ready   = $devices | Where-Object { $_ -match "`tdevice$" }
+#
+# Two bugs lived here. Splitting on "`n" leaves a trailing carriage return on every line, so the
+# anchored pattern "`tdevice$" never matched even with a perfectly connected phone. And skipping the
+# first line assumed it was the header, when adb often prints "* daemon not running; starting now"
+# above it — so the header survived and a real device got skipped instead.
+#
+# Lines are now trimmed and selected by content rather than position.
+$rawDevices = Invoke-Adb devices
+$entries = $rawDevices -split "`r?`n" |
+    ForEach-Object { $_.Trim() } |
+    Where-Object { $_ -and $_ -notmatch '^List of devices' -and $_ -notmatch '^\*' }
+
+$ready        = $entries | Where-Object { $_ -match '\sdevice$' }
+$unauthorized = $entries | Where-Object { $_ -match '\sunauthorized$' }
+$offline      = $entries | Where-Object { $_ -match '\soffline$' }
 
 if (-not $ready) {
-    if ($devices | Where-Object { $_ -match 'unauthorized' }) {
-        throw "Phone is connected but not authorised. Unlock it and accept the USB debugging prompt, then re-run."
+    Write-Host "`nadb reported:" -ForegroundColor DarkGray
+    Write-Host ($rawDevices.Trim() -replace '(?m)^', '  ') -ForegroundColor DarkGray
+    Write-Host ""
+
+    if ($unauthorized) {
+        throw "Phone is connected but not authorised. Unlock the screen, look for the 'Allow USB debugging?' prompt, tick 'Always allow', then re-run."
     }
-    throw "No phone detected. Check the cable is a data cable (not charge-only) and that USB debugging is on."
+    if ($offline) {
+        throw "Phone is listed but offline. Unplug and replug it, or run: adb kill-server"
+    }
+    throw @"
+No phone detected by adb.
+
+Seeing files in Explorer only proves the cable carries data - that is MTP, which is a
+separate channel from adb. adb needs one more thing switched on:
+
+  1. Settings -> About phone -> tap 'Build number' seven times
+  2. Settings -> System -> Developer options -> USB debugging: ON
+  3. Unplug, replug, then watch the phone for an 'Allow USB debugging?' prompt and accept it
+  4. Some phones need USB mode set to 'File transfer' rather than 'Charging only'
+
+Then re-run this script.
+"@
 }
 Write-Host "Device ready." -ForegroundColor Green
 
