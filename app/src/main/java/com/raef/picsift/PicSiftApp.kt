@@ -7,6 +7,7 @@ import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.video.VideoFrameDecoder
+import com.raef.picsift.core.session.SessionSettings
 import com.raef.picsift.data.FrameExtractor
 import com.raef.picsift.data.TrashManager
 import com.raef.picsift.data.db.PicSiftDatabase
@@ -38,6 +39,9 @@ class AppContainer(private val context: Context) {
     val trash: TrashManager by lazy { TrashManager(context.contentResolver) }
 
     val frames: FrameExtractor by lazy { FrameExtractor(context.contentResolver) }
+
+    /** Shared so the month grid and the sweep screen can never disagree about what is in scope. */
+    val session: SessionSettings = SessionSettings()
 }
 
 class PicSiftApp : Application(), SingletonImageLoader.Factory {

@@ -29,6 +29,7 @@ import com.raef.picsift.core.permission.MediaAccess
 import com.raef.picsift.core.permission.MediaPermissions
 import com.raef.picsift.data.MediaScanner
 import com.raef.picsift.data.repository.DecisionRepository
+import com.raef.picsift.feature.months.MonthCard
 import com.raef.picsift.feature.months.MonthsScreen
 import com.raef.picsift.feature.months.MonthsViewModel
 import com.raef.picsift.feature.summary.SummaryScreen
@@ -98,16 +99,24 @@ private fun PicSiftRoot() {
         if (access != MediaAccess.Denied) monthsVm.load()
     }
 
-    if (access != MediaAccess.Full) {
+    @Composable
+    fun Months(onOpenMonth: (MonthCard) -> Unit) {
         MonthsScreen(
             access = access,
             state = monthsState,
             onRequestPermission = { permissionLauncher.launch(MediaPermissions.required()) },
             onToggleCompleted = monthsVm::toggleShowCompleted,
             onRefresh = { monthsVm.load(forceRefresh = true) },
-            onOpenMonth = {},
+            onSetFilter = monthsVm::setFilter,
+            onCycleSort = monthsVm::cycleSort,
+            onTogglePrivacy = monthsVm::togglePrivacy,
+            onOpenMonth = onOpenMonth,
             modifier = insets,
         )
+    }
+
+    if (access != MediaAccess.Full) {
+        Months(onOpenMonth = {})
         return
     }
 
@@ -138,12 +147,7 @@ private fun PicSiftRoot() {
             )
         }
 
-        else -> MonthsScreen(
-            access = access,
-            state = monthsState,
-            onRequestPermission = { permissionLauncher.launch(MediaPermissions.required()) },
-            onToggleCompleted = monthsVm::toggleShowCompleted,
-            onRefresh = { monthsVm.load(forceRefresh = true) },
+        else -> Months(
             onOpenMonth = { card ->
                 // A month that is finished but still holding condemned items opens straight into
                 // the review screen -- re-sweeping a completed month is not what that tap means.
@@ -153,7 +157,6 @@ private fun PicSiftRoot() {
                     SWEEP_PREFIX + card.key
                 }
             },
-            modifier = insets,
         )
     }
 }
@@ -177,6 +180,7 @@ private fun SweepRoute(
     val state by vm.state.collectAsState()
     val strip by vm.strip.collectAsState()
     val notice by vm.notice.collectAsState()
+    val privacy by vm.privacy.collectAsState()
     val context = LocalContext.current
 
     BackHandler(onBack = onClose)
@@ -184,6 +188,8 @@ private fun SweepRoute(
     SweepScreen(
         month = month,
         state = state,
+        privacy = privacy,
+        onTogglePrivacy = vm::togglePrivacy,
         onDecide = vm::decide,
         onUndo = vm::undo,
         onFocus = vm::focus,

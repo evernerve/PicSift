@@ -81,6 +81,53 @@ Name it `picsift_a13`.
 
 ---
 
+## 3a. The fast loop (once the phone is plugged in)
+
+With the phone connected over USB, one command does everything:
+
+```powershell
+cd "C:\Users\raefl\Projects\Claude\Gallery-Cleaner"
+.\tools\install.ps1
+```
+
+It finds `adb`, checks the phone is authorised, locates the newest PicSift build, installs it, and
+launches it. It handles the GitHub artifact `.zip` for you — you don't need to unzip anything, just
+leave the download in your Downloads folder.
+
+| Command | What it does |
+|---|---|
+| `.\tools\install.ps1` | Install newest build and launch |
+| `.\tools\install.ps1 -Logs` | Install, launch, then stream the app's log until Ctrl+C |
+| `.\tools\install.ps1 -Crash` | Print the last crash trace — run this when the app dies on launch |
+| `.\tools\install.ps1 -Apk path\to\file.apk` | Install one specific file |
+
+**If PowerShell refuses to run it**, scripts are blocked by default. Allow local scripts once:
+
+```powershell
+Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+```
+
+**Optional, removes the last manual step.** Install GitHub CLI (~12 MB) and the script downloads the
+CI artifact itself, so you never touch a browser:
+
+```powershell
+winget install GitHub.cli
+gh auth login
+```
+
+After that, `.\tools\install.ps1` goes from *push* to *running on the phone* with nothing in between.
+
+**Optional: go wireless.** Once connected by cable:
+
+```powershell
+adb tcpip 5555
+adb connect <your-phone-ip>:5555   # find the IP in Settings → About → Status
+```
+
+Then unplug. The script works exactly the same over Wi-Fi.
+
+---
+
 ## 3b. Installing an APK — the two routes
 
 ### Route A: straight onto the phone, no PC tools at all

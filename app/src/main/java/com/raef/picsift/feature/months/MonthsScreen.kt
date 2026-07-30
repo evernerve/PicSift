@@ -1,6 +1,9 @@
 package com.raef.picsift.feature.months
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,33 +17,46 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import com.raef.picsift.core.designsystem.Motion
 import com.raef.picsift.core.designsystem.PicSiftColors
+import com.raef.picsift.core.designsystem.PrivacyBrightness
 import com.raef.picsift.core.designsystem.Spacing
 import com.raef.picsift.core.permission.MediaAccess
 import com.raef.picsift.data.MediaScanner
+import com.raef.picsift.domain.model.MediaFilter
 import com.raef.picsift.domain.model.MediaItem
+import com.raef.picsift.domain.model.MonthSort
+import kotlinx.coroutines.delay
 import java.time.format.TextStyle
 import java.util.Locale
+import kotlin.math.roundToInt
 
 @Composable
 fun MonthsScreen(
@@ -49,51 +65,55 @@ fun MonthsScreen(
     onRequestPermission: () -> Unit,
     onToggleCompleted: () -> Unit,
     onRefresh: () -> Unit,
+    onSetFilter: (MediaFilter) -> Unit,
+    onCycleSort: () -> Unit,
+    onTogglePrivacy: () -> Unit,
     onOpenMonth: (MonthCard) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    PrivacyBrightness(enabled = state.privacy)
+
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(PicSiftColors.Surface),
     ) {
         if (access != MediaAccess.Full) {
-            AccessGate(
-                access = access,
-                onRequestPermission = onRequestPermission,
-                modifier = Modifier.padding(Spacing.md),
-            )
+            AccessGate(access, onRequestPermission, Modifier.padding(Spacing.lg))
             return@Column
         }
 
-        Header(state = state, onToggleCompleted = onToggleCompleted, onRefresh = onRefresh)
+        Header(
+            state = state,
+            onToggleCompleted = onToggleCompleted,
+            onRefresh = onRefresh,
+            onSetFilter = onSetFilter,
+            onCycleSort = onCycleSort,
+            onTogglePrivacy = onTogglePrivacy,
+        )
 
         when {
-            state.error != null -> Message(
-                title = "Scan failed",
-                body = state.error,
-                titleColor = PicSiftColors.Delete,
+            state.error != null -> Notice("Scan failed", state.error, PicSiftColors.Delete)
+
+            state.loading && state.cards.isEmpty() ->
+                Notice("Reading your gallery…", "A single pass over MediaStore.")
+
+            state.cards.isEmpty() -> Notice(
+                "Nothing here",
+                if (state.filter == MediaFilter.ALL) {
+                    "No photos or videos found."
+                } else {
+                    "No ${state.filter.label.lowercase()} in your gallery."
+                },
             )
 
-            state.loading && state.cards.isEmpty() -> Message(
-                title = "Reading your gallery…",
-                body = "This is a single pass over MediaStore and normally takes a moment.",
-            )
-
-            state.cards.isEmpty() -> Message(
-                title = "No photos or videos found",
-                body = "Either the gallery is empty, or MediaStore has not indexed it yet.",
-            )
-
-            state.visibleCards.isEmpty() -> Message(
-                title = "Every month is done",
-                body = "Nothing left to sift. Turn completed months back on to revisit them.",
-                titleColor = PicSiftColors.Accent,
+            state.visibleCards.isEmpty() -> Notice(
+                "Every month is done",
+                "Turn completed months back on to revisit them.",
+                PicSiftColors.Accent,
             )
 
             else -> LazyVerticalGrid(
-                // Explicit weight rather than relying on how Column happens to propagate its
-                // remaining height to a lazy child.
                 modifier = Modifier.weight(1f),
                 columns = GridCells.Fixed(2),
                 contentPadding = PaddingValues(
@@ -104,8 +124,13 @@ fun MonthsScreen(
                 horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                 verticalArrangement = Arrangement.spacedBy(Spacing.sm),
             ) {
-                items(state.visibleCards, key = { it.key }) { card ->
-                    MonthTile(card = card, onClick = { onOpenMonth(card) })
+                itemsIndexed(state.visibleCards, key = { _, card -> card.key }) { index, card ->
+                    MonthTile(
+                        card = card,
+                        privacy = state.privacy,
+                        index = index,
+                        onClick = { onOpenMonth(card) },
+                    )
                 }
             }
         }
@@ -117,145 +142,242 @@ private fun Header(
     state: MonthsUiState,
     onToggleCompleted: () -> Unit,
     onRefresh: () -> Unit,
+    onSetFilter: (MediaFilter) -> Unit,
+    onCycleSort: () -> Unit,
+    onTogglePrivacy: () -> Unit,
 ) {
     Column(Modifier.padding(horizontal = Spacing.md)) {
         Spacer(Modifier.height(Spacing.lg))
-        Text(
-            text = "PicSift",
-            style = MaterialTheme.typography.displaySmall,
-            color = PicSiftColors.OnSurface,
-        )
-        Text(
-            text = "${state.totalItems} items · ${formatBytes(state.totalBytes)} · " +
-                "${state.cards.size} months",
-            style = MaterialTheme.typography.bodyMedium,
-            color = PicSiftColors.OnSurfaceVariant,
-        )
+
+        Row(verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = "PicSift",
+                    style = MaterialTheme.typography.displaySmall,
+                    color = PicSiftColors.OnSurface,
+                )
+                Spacer(Modifier.height(2.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    RollingNumber(state.totalItems)
+                    Text(
+                        text = " items · ${formatBytes(state.totalBytes)}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = PicSiftColors.OnSurfaceVariant,
+                    )
+                }
+            }
+            IconPill(
+                glyph = if (state.privacy) "◑" else "◯",
+                tint = if (state.privacy) PicSiftColors.Accent else PicSiftColors.OnSurfaceVariant,
+                onClick = onTogglePrivacy,
+            )
+        }
 
         Spacer(Modifier.height(Spacing.md))
-        ProgressBar(
-            progress = state.overallProgress,
-            track = PicSiftColors.SurfaceHigh,
-            fill = PicSiftColors.Accent,
-            height = 6.dp,
-        )
-        Spacer(Modifier.height(Spacing.sm))
 
+        // Progress and reclaimable space, the two numbers worth glancing at.
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = "${(state.overallProgress * 100).toInt()}% reviewed",
-                style = MaterialTheme.typography.labelSmall,
+                text = "${(state.overallProgress * 100).roundToInt()}%",
+                style = MaterialTheme.typography.headlineSmall,
                 color = PicSiftColors.Accent,
+                fontWeight = FontWeight.Bold,
             )
+            Text(
+                text = "  reviewed  ·  ${state.completedCount}/${state.cards.size} months",
+                style = MaterialTheme.typography.labelSmall,
+                color = PicSiftColors.OnSurfaceVariant,
+            )
+            Spacer(Modifier.weight(1f))
             if (state.reclaimableBytes > 0) {
                 Text(
-                    text = "  ·  ${formatBytes(state.reclaimableBytes)} pending deletion",
+                    text = "${formatBytes(state.reclaimableBytes)} pending",
                     style = MaterialTheme.typography.labelSmall,
                     color = PicSiftColors.Delete,
+                    fontWeight = FontWeight.Bold,
                 )
             }
         }
 
+        Spacer(Modifier.height(Spacing.sm))
+        ProgressTrack(state.overallProgress)
         Spacer(Modifier.height(Spacing.md))
-        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            SmallButton(
-                label = if (state.showCompleted) "Hide completed" else "Show completed",
-                onClick = onToggleCompleted,
+
+        // Filter is a segmented control, not a menu: three options that change what the whole screen
+        // means deserve to be visible rather than hidden behind a tap.
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            MediaFilter.entries.forEach { filter ->
+                FilterChip(
+                    label = filter.label,
+                    selected = state.filter == filter,
+                    modifier = Modifier.weight(1f),
+                    onClick = { onSetFilter(filter) },
+                )
+            }
+        }
+
+        Spacer(Modifier.height(Spacing.xs))
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            TextPill(
+                label = when (state.sort) {
+                    MonthSort.NEWEST -> "↓ Recent"
+                    MonthSort.LARGEST -> "↓ Largest"
+                },
+                onClick = onCycleSort,
+                modifier = Modifier.weight(1f),
             )
-            SmallButton(
+            TextPill(
+                label = if (state.showCompleted) "Hide done" else "Show done",
+                onClick = onToggleCompleted,
+                modifier = Modifier.weight(1f),
+            )
+            TextPill(
                 label = if (state.loading) "Scanning…" else "Rescan",
                 onClick = onRefresh,
                 enabled = !state.loading,
+                modifier = Modifier.weight(1f),
             )
         }
+
         Spacer(Modifier.height(Spacing.md))
     }
 }
 
+/**
+ * A month tile.
+ *
+ * Staggered in on first appearance: each tile rises and fades a beat after the one before it, so the
+ * grid assembles rather than snapping into place. The delay is capped, because past a quarter of a
+ * second the last tile just feels late.
+ */
 @Composable
-private fun MonthTile(card: MonthCard, onClick: () -> Unit) {
+private fun MonthTile(card: MonthCard, privacy: Boolean, index: Int, onClick: () -> Unit) {
+    var shown by remember(card.key) { mutableStateOf(false) }
+    LaunchedEffect(card.key) {
+        delay((index * Motion.STAGGER_STEP_MS).coerceAtMost(Motion.STAGGER_MAX_MS).toLong())
+        shown = true
+    }
+
+    val appear by animateFloatAsState(
+        targetValue = if (shown) 1f else 0f,
+        animationSpec = Motion.arrive(),
+        label = "tileAppear",
+    )
+
+    // Colour carries state: an untouched month is neutral, one in progress leans mint, one holding
+    // condemned items leans rose. You can read the grid's status without reading any of the text.
+    val accent = when {
+        card.pendingDelete > 0 -> PicSiftColors.Delete
+        card.isComplete -> PicSiftColors.Accent
+        card.isStarted -> PicSiftColors.Accent
+        else -> PicSiftColors.Outline
+    }
+    val borderColor by animateColorAsState(
+        targetValue = accent.copy(alpha = if (card.isStarted || card.isComplete) 0.55f else 0.35f),
+        animationSpec = Motion.quick(),
+        label = "tileBorder",
+    )
+
     Column(
         modifier = Modifier
-            .clip(RoundedCornerShape(18.dp))
+            .graphicsLayer {
+                alpha = appear
+                translationY = (1f - appear) * 40f
+                scaleX = 0.94f + 0.06f * appear
+                scaleY = 0.94f + 0.06f * appear
+            }
+            .clip(RoundedCornerShape(22.dp))
             .background(PicSiftColors.SurfaceContainer)
+            .border(1.dp, borderColor, RoundedCornerShape(22.dp))
             .clickable(onClick = onClick)
-            // A finished month stays visible but recedes, so the eye lands on what is left
-            // to do. Removing it outright would hide the sense of progress.
-            .alpha(if (card.isComplete) 0.55f else 1f),
+            .alpha(if (card.isComplete) 0.62f else 1f),
     ) {
-        PreviewCollage(
-            previews = card.previews,
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(1.35f),
-        )
-
-        Column(Modifier.padding(Spacing.md)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = card.label(),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = PicSiftColors.OnSurface,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                if (card.isComplete) {
+        Box {
+            PreviewCollage(
+                previews = card.previews,
+                privacy = privacy,
+                modifier = Modifier.fillMaxWidth().aspectRatio(1.25f),
+            )
+            // A scrim under the label so text stays legible over any photo.
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .align(Alignment.BottomCenter)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.Transparent, PicSiftColors.SurfaceContainer)
+                        )
+                    ),
+            )
+            if (card.isComplete) {
+                Box(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(Spacing.sm)
+                        .size(26.dp)
+                        .clip(CircleShape)
+                        .background(PicSiftColors.Accent),
+                    contentAlignment = Alignment.Center,
+                ) {
                     Text(
-                        text = "  ✓",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = PicSiftColors.Accent,
+                        "✓",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = PicSiftColors.Surface,
+                        fontWeight = FontWeight.Bold,
                     )
                 }
             }
+        }
 
-            Spacer(Modifier.height(2.dp))
+        Column(Modifier.padding(start = Spacing.md, end = Spacing.md, bottom = Spacing.md)) {
             Text(
-                text = "${card.totalCount} items · ${formatBytes(card.totalBytes)}",
-                style = MaterialTheme.typography.bodyMedium,
+                text = card.label(),
+                style = MaterialTheme.typography.titleMedium,
+                color = PicSiftColors.OnSurface,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = "${card.totalCount} · ${formatBytes(card.totalBytes)}" +
+                    if (card.videoCount > 0) "  ·  ${card.videoCount}▶" else "",
+                style = MaterialTheme.typography.labelSmall,
                 color = PicSiftColors.OnSurfaceVariant,
             )
 
             Spacer(Modifier.height(Spacing.sm))
-            ProgressBar(
+            ProgressTrack(
                 progress = card.progress,
-                track = PicSiftColors.SurfaceHigh,
                 fill = if (card.isUndated) PicSiftColors.Skip else PicSiftColors.Accent,
                 height = 4.dp,
             )
-            Spacer(Modifier.height(Spacing.xs))
+            Spacer(Modifier.height(5.dp))
             Text(
                 text = when {
-                    card.isComplete && card.pendingDelete > 0 ->
-                        "${card.pendingDelete} to delete"
+                    card.pendingDelete > 0 -> "${card.pendingDelete} to delete"
                     card.isComplete -> "Done"
                     card.decided == 0 -> "Not started"
                     else -> "${card.remaining} left"
                 },
                 style = MaterialTheme.typography.labelSmall,
-                color = if (card.pendingDelete > 0) PicSiftColors.Delete
-                else PicSiftColors.OnSurfaceVariant,
+                color = if (card.pendingDelete > 0) PicSiftColors.Delete else PicSiftColors.OnSurfaceVariant,
+                fontWeight = if (card.pendingDelete > 0) FontWeight.Bold else FontWeight.Normal,
             )
         }
     }
 }
 
-/**
- * One large preview plus up to three stacked slivers. Videos render a decoded frame rather
- * than a placeholder, which is what coil-video's VideoFrameDecoder buys us.
- */
 @Composable
-private fun PreviewCollage(previews: List<MediaItem>, modifier: Modifier = Modifier) {
+private fun PreviewCollage(previews: List<MediaItem>, privacy: Boolean, modifier: Modifier = Modifier) {
     Row(modifier.background(PicSiftColors.SurfaceHigh)) {
         if (previews.isEmpty()) return@Row
-
-        Thumb(previews.first(), Modifier.weight(2f).fillMaxHeight())
-
+        Thumb(previews.first(), privacy, Modifier.weight(2f).fillMaxHeight())
         val rest = previews.drop(1)
         if (rest.isNotEmpty()) {
             Spacer(Modifier.width(2.dp))
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 rest.forEachIndexed { index, item ->
                     if (index > 0) Spacer(Modifier.height(2.dp))
-                    Thumb(item, Modifier.weight(1f).fillMaxWidth())
+                    Thumb(item, privacy, Modifier.weight(1f).fillMaxWidth())
                 }
             }
         }
@@ -263,53 +385,146 @@ private fun PreviewCollage(previews: List<MediaItem>, modifier: Modifier = Modif
 }
 
 @Composable
-private fun Thumb(item: MediaItem, modifier: Modifier = Modifier) {
+private fun Thumb(item: MediaItem, privacy: Boolean, modifier: Modifier = Modifier) {
     AsyncImage(
-        // Passed as a string rather than an android.net.Uri: Coil resolves a content:// string
-        // through the same fetcher, and it keeps this composable free of platform types.
         model = MediaScanner.uriFor(item).toString(),
         contentDescription = null,
         contentScale = ContentScale.Crop,
-        modifier = modifier.background(PicSiftColors.SurfaceHigh),
+        modifier = modifier
+            .background(PicSiftColors.SurfaceHigh)
+            // Thumbnails stay visible in privacy mode; at 8% brightness they are shapes, not
+            // pictures, and hiding them entirely would leave nothing to navigate by.
+            .alpha(if (privacy) 0.75f else 1f),
     )
 }
 
 @Composable
-private fun ProgressBar(progress: Float, track: Color, fill: Color, height: Dp) {
+private fun ProgressTrack(
+    progress: Float,
+    fill: Color = PicSiftColors.Accent,
+    height: Dp = 6.dp,
+) {
+    val animated by animateFloatAsState(
+        targetValue = progress.coerceIn(0f, 1f),
+        animationSpec = Motion.settle(),
+        label = "progressTrack",
+    )
     Box(
         Modifier
             .fillMaxWidth()
             .height(height)
             .clip(RoundedCornerShape(height / 2))
-            .background(track),
+            .background(PicSiftColors.SurfaceHigh),
     ) {
-        val clamped = progress.coerceIn(0f, 1f)
-        if (clamped > 0f) {
+        if (animated > 0f) {
             Box(
                 Modifier
-                    .fillMaxWidth(clamped)
+                    .fillMaxWidth(animated)
                     .fillMaxHeight()
                     .clip(RoundedCornerShape(height / 2))
-                    .background(fill),
+                    .background(
+                        Brush.horizontalGradient(listOf(fill.copy(alpha = 0.6f), fill))
+                    ),
             )
         }
     }
 }
 
+/** A number that counts up rather than appearing, so a finished scan feels like an arrival. */
 @Composable
-private fun SmallButton(label: String, onClick: () -> Unit, enabled: Boolean = true) {
-    Button(
-        onClick = onClick,
-        enabled = enabled,
-        colors = ButtonDefaults.buttonColors(
-            containerColor = PicSiftColors.SurfaceHigh,
-            contentColor = PicSiftColors.Accent,
-            disabledContainerColor = PicSiftColors.SurfaceContainer,
-            disabledContentColor = PicSiftColors.OnSurfaceVariant,
-        ),
-        contentPadding = PaddingValues(horizontal = Spacing.md, vertical = Spacing.sm),
+private fun RollingNumber(value: Int) {
+    val animated by animateFloatAsState(
+        targetValue = value.toFloat(),
+        animationSpec = Motion.settle(),
+        label = "rolling",
+    )
+    Text(
+        text = animated.roundToInt().toString(),
+        style = MaterialTheme.typography.bodyMedium,
+        color = PicSiftColors.OnSurface,
+        fontWeight = FontWeight.Bold,
+    )
+}
+
+@Composable
+private fun FilterChip(
+    label: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val bg by animateColorAsState(
+        targetValue = if (selected) PicSiftColors.Accent else PicSiftColors.SurfaceContainer,
+        animationSpec = Motion.quick(),
+        label = "chipBg",
+    )
+    val fg by animateColorAsState(
+        targetValue = if (selected) PicSiftColors.Surface else PicSiftColors.OnSurfaceVariant,
+        animationSpec = Motion.quick(),
+        label = "chipFg",
+    )
+    val scale by animateFloatAsState(
+        targetValue = if (selected) 1f else 0.97f,
+        animationSpec = Motion.arrive(),
+        label = "chipScale",
+    )
+
+    Box(
+        modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(RoundedCornerShape(14.dp))
+            .background(bg)
+            .clickable(onClick = onClick)
+            .padding(vertical = 9.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        Text(label, style = MaterialTheme.typography.labelSmall)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = fg,
+            fontWeight = FontWeight.Bold,
+        )
+    }
+}
+
+@Composable
+private fun TextPill(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    Box(
+        modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(PicSiftColors.SurfaceContainer)
+            .alpha(if (enabled) 1f else 0.45f)
+            .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = PicSiftColors.OnSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun IconPill(glyph: String, tint: Color, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(42.dp)
+            .clip(CircleShape)
+            .background(PicSiftColors.SurfaceContainer)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(glyph, style = MaterialTheme.typography.titleMedium, color = tint)
     }
 }
 
@@ -325,44 +540,49 @@ private fun AccessGate(
         Text("PicSift", style = MaterialTheme.typography.displaySmall, color = PicSiftColors.OnSurface)
         Spacer(Modifier.height(Spacing.lg))
         Text(
-            text = if (partial) "Only part of your gallery is visible"
-            else "PicSift needs to read your gallery",
+            text = if (partial) {
+                "Only part of your gallery is visible"
+            } else {
+                "PicSift needs to read your gallery"
+            },
             style = MaterialTheme.typography.headlineSmall,
             color = PicSiftColors.OnSurface,
         )
         Spacer(Modifier.height(Spacing.sm))
         Text(
             text = if (partial) {
-                "You granted access to a hand-picked selection, so every month count would " +
-                    "be incomplete and misleading. PicSift needs the whole library to tell " +
-                    "you what a month actually holds."
+                "You granted access to a hand-picked selection, so every month count would be " +
+                    "incomplete and misleading. PicSift needs the whole library to tell you what a " +
+                    "month actually holds."
             } else {
-                "Photos and videos are read on-device only. This app has no network " +
-                    "permission at all, so nothing can leave your phone."
+                "Photos and videos are read on-device only. This app has no network permission at " +
+                    "all, so nothing can leave your phone."
             },
             style = MaterialTheme.typography.bodyMedium,
             color = PicSiftColors.OnSurfaceVariant,
         )
         Spacer(Modifier.height(Spacing.lg))
-        Button(
-            onClick = onRequestPermission,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = if (partial) PicSiftColors.Skip else PicSiftColors.Accent,
-                contentColor = PicSiftColors.Surface,
-            ),
+        Box(
+            Modifier
+                .clip(RoundedCornerShape(16.dp))
+                .background(if (partial) PicSiftColors.Skip else PicSiftColors.Accent)
+                .clickable(onClick = onRequestPermission)
+                .padding(horizontal = Spacing.lg, vertical = Spacing.md),
         ) {
             Text(
                 text = if (partial) "Grant full access" else "Grant access",
-                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.titleMedium,
+                color = PicSiftColors.Surface,
+                fontWeight = FontWeight.Bold,
             )
         }
     }
 }
 
 @Composable
-private fun Message(title: String, body: String, titleColor: Color = PicSiftColors.OnSurface) {
+private fun Notice(title: String, body: String, color: Color = PicSiftColors.OnSurface) {
     Column(Modifier.padding(horizontal = Spacing.md)) {
-        Text(title, style = MaterialTheme.typography.titleMedium, color = titleColor)
+        Text(title, style = MaterialTheme.typography.titleMedium, color = color)
         Spacer(Modifier.height(Spacing.xs))
         Text(body, style = MaterialTheme.typography.bodyMedium, color = PicSiftColors.OnSurfaceVariant)
     }
@@ -370,7 +590,7 @@ private fun Message(title: String, body: String, titleColor: Color = PicSiftColo
 
 private fun MonthCard.label(): String {
     val ym = month ?: return "Undated"
-    return "${ym.month.getDisplayName(TextStyle.FULL, Locale.getDefault())} ${ym.year}"
+    return "${ym.month.getDisplayName(TextStyle.SHORT, Locale.getDefault())} ${ym.year}"
 }
 
 private fun formatBytes(bytes: Long): String = when {

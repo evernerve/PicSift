@@ -3,6 +3,7 @@ package com.raef.picsift.data.repository
 import android.content.ContentResolver
 import com.raef.picsift.data.MediaScanner
 import com.raef.picsift.domain.MonthBucketing
+import com.raef.picsift.domain.model.MediaFilter
 import com.raef.picsift.domain.model.MediaItem
 import com.raef.picsift.domain.model.MonthBucket
 import kotlinx.coroutines.sync.Mutex
@@ -25,6 +26,33 @@ data class Gallery(
     val scanMillis: Long,
 ) {
     fun itemsFor(month: YearMonth?): List<MediaItem> = monthsInOrder[month].orEmpty()
+
+    /**
+     * The same gallery restricted to one media type.
+     *
+     * Recomputed rather than filtered at the point of display so that *everything* downstream agrees:
+     * counts, sizes, progress and the sweep queue all derive from this one object. A filter applied
+     * only in the UI would leave the month grid claiming 200 items while the sweep offered 40.
+     *
+     * Months that empty out are dropped entirely — a "0 items" tile is noise, not information.
+     */
+    fun filtered(filter: MediaFilter): Gallery {
+        if (filter == MediaFilter.ALL) return this
+
+        val kept = LinkedHashMap<YearMonth?, List<MediaItem>>(monthsInOrder.size)
+        monthsInOrder.forEach { (month, items) ->
+            val matching = items.filter(filter::accepts)
+            if (matching.isNotEmpty()) kept[month] = matching
+        }
+
+        return Gallery(
+            monthsInOrder = kept,
+            buckets = MonthBucketing.summarise(kept),
+            totalItems = kept.values.sumOf { it.size },
+            totalBytes = kept.values.sumOf { group -> group.sumOf { it.sizeBytes } },
+            scanMillis = scanMillis,
+        )
+    }
 
     companion object {
         val Empty = Gallery(LinkedHashMap(), emptyList(), 0, 0L, 0L)

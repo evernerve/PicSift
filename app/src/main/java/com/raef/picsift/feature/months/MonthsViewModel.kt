@@ -4,12 +4,15 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.raef.picsift.AppContainer
+import com.raef.picsift.core.session.SessionSettings
 import com.raef.picsift.data.repository.DecisionRepository
 import com.raef.picsift.data.repository.Gallery
 import com.raef.picsift.data.repository.MediaRepository
 import com.raef.picsift.data.repository.MonthProgress
-import com.raef.picsift.domain.stableSample
+import com.raef.picsift.domain.model.MediaFilter
 import com.raef.picsift.domain.model.MediaItem
+import com.raef.picsift.domain.model.MonthSort
+import com.raef.picsift.domain.stableSample
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -35,6 +38,7 @@ data class MonthCard(
 ) {
     val isUndated: Boolean get() = month == null
     val isComplete: Boolean get() = totalCount > 0 && decided >= totalCount
+    val isStarted: Boolean get() = decided > 0 || skipped > 0
     val progress: Float get() = if (totalCount == 0) 0f else decided.toFloat() / totalCount
     val remaining: Int get() = (totalCount - decided).coerceAtLeast(0)
 }
@@ -46,6 +50,9 @@ data class MonthsUiState(
     val totalBytes: Long = 0L,
     val scanMillis: Long = 0L,
     val showCompleted: Boolean = true,
+    val filter: MediaFilter = MediaFilter.ALL,
+    val sort: MonthSort = MonthSort.NEWEST,
+    val privacy: Boolean = false,
     val error: String? = null,
 ) {
     val visibleCards: List<MonthCard>
@@ -59,11 +66,13 @@ data class MonthsUiState(
         }
 
     val reclaimableBytes: Long get() = cards.sumOf { it.pendingDeleteBytes }
+    val completedCount: Int get() = cards.count { it.isComplete }
 }
 
 class MonthsViewModel(
     private val media: MediaRepository,
     decisions: DecisionRepository,
+    private val session: SessionSettings,
 ) : ViewModel() {
 
     private val gallery = MutableStateFlow(Gallery.Empty)
@@ -71,21 +80,34 @@ class MonthsViewModel(
     private val error = MutableStateFlow<String?>(null)
     private val showCompleted = MutableStateFlow(true)
 
+    /**
+     * Filtering is its own stage so it runs when the gallery or the filter changes, and not on every
+     * decision. Folded into the main combine it would re-scan fourteen thousand items each time a
+     * card was swiped, purely to redraw a progress bar.
+     */
+    private val visibleGallery: StateFlow<Gallery> =
+        combine(gallery, session.filter) { gallery, filter -> gallery.filtered(filter) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Gallery.Empty)
+
     val state: StateFlow<MonthsUiState> =
         combine(
-            gallery,
+            visibleGallery,
             decisions.progress(),
-            loading,
-            error,
-            showCompleted,
-        ) { gallery, progress, loading, error, showCompleted ->
+            combine(loading, error, showCompleted) { l, e, s -> Triple(l, e, s) },
+            combine(session.filter, session.sort, session.privacy) { f, s, p -> Triple(f, s, p) },
+        ) { gallery, progress, flags, prefs ->
+            val (loading, error, showCompleted) = flags
+            val (filter, sort, privacy) = prefs
             MonthsUiState(
                 loading = loading,
-                cards = gallery.toCards(progress),
+                cards = gallery.toCards(progress).sortedBy(sort),
                 totalItems = gallery.totalItems,
                 totalBytes = gallery.totalBytes,
                 scanMillis = gallery.scanMillis,
                 showCompleted = showCompleted,
+                filter = filter,
+                sort = sort,
+                privacy = privacy,
                 error = error,
             )
         }.stateIn(
@@ -101,8 +123,6 @@ class MonthsViewModel(
             try {
                 gallery.value = media.gallery(forceRefresh = forceRefresh)
             } catch (e: Exception) {
-                // Surfaced on screen, not swallowed: with no attached debugger this message is
-                // the only diagnostic available.
                 error.value = "${e::class.java.simpleName}: ${e.message}"
             } finally {
                 loading.value = false
@@ -114,11 +134,23 @@ class MonthsViewModel(
         showCompleted.value = !showCompleted.value
     }
 
+    fun setFilter(filter: MediaFilter) = session.setFilter(filter)
+
+    fun cycleSort() = session.cycleSort()
+
+    fun togglePrivacy() = session.togglePrivacy()
+
     /**
-     * Counts come from the pre-computed buckets rather than being recounted here, so the tally
-     * logic has one tested implementation. This view model only joins them to the ledger and
-     * picks thumbnails.
+     * Undated always sorts last, whichever mode is active. It is the least useful group to start on,
+     * and letting it jump to the top of a size-sorted grid would make the app look broken.
      */
+    private fun List<MonthCard>.sortedBy(sort: MonthSort): List<MonthCard> = when (sort) {
+        MonthSort.NEWEST -> this
+        MonthSort.LARGEST -> sortedWith(
+            compareBy<MonthCard> { it.isUndated }.thenByDescending { it.totalBytes }
+        )
+    }
+
     private fun Gallery.toCards(progress: Map<String, MonthProgress>): List<MonthCard> =
         buckets.map { bucket ->
             val key = DecisionRepository.monthKey(bucket.yearMonth)
@@ -134,10 +166,8 @@ class MonthsViewModel(
                 skipped = p.skipped,
                 pendingDelete = p.pendingDelete,
                 pendingDeleteBytes = p.pendingDeleteBytes,
-                // Sampled across the whole month rather than taken from the front, so a tile
-                // represents the month instead of just its first few files. Seeded from the month
-                // key so the choice is stable: an unseeded sample would reshuffle the thumbnails
-                // on every recomposition and after every rescan.
+                // Sampled across the month, seeded from the key so the choice is stable: an unseeded
+                // sample would reshuffle thumbnails on every recomposition and after every rescan.
                 previews = itemsFor(bucket.yearMonth).stableSample(count = 4, seed = key.hashCode()),
             )
         }
@@ -145,6 +175,6 @@ class MonthsViewModel(
     class Factory(private val container: AppContainer) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
-            MonthsViewModel(container.media, container.decisions) as T
+            MonthsViewModel(container.media, container.decisions, container.session) as T
     }
 }

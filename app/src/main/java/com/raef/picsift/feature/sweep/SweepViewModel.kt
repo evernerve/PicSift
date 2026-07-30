@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.raef.picsift.AppContainer
+import com.raef.picsift.core.session.SessionSettings
 import com.raef.picsift.data.FrameExtractor
 import com.raef.picsift.data.repository.DecisionRepository
 import com.raef.picsift.data.repository.MediaRepository
@@ -26,6 +27,7 @@ class SweepViewModel(
     private val media: MediaRepository,
     private val decisions: DecisionRepository,
     private val frames: FrameExtractor,
+    private val session: SessionSettings,
 ) : ViewModel() {
 
     /** Frames behind the trim scrubber for the item currently being trimmed. */
@@ -125,13 +127,19 @@ class SweepViewModel(
 
     init {
         viewModelScope.launch {
-            val gallery = media.gallery()
+            // Same filter the grid used. Without this, tapping a month that reads "12 videos" would
+            // open a queue of two hundred photos.
+            val gallery = media.gallery().filtered(session.filter.value)
             orderedItems.value = SweepState.reviewOrder(
                 items = gallery.itemsFor(month),
                 nowMs = System.currentTimeMillis(),
             )
         }
     }
+
+    val privacy: StateFlow<Boolean> = session.privacy
+
+    fun togglePrivacy() = session.togglePrivacy()
 
     /**
      * Records a judgement on [item].
@@ -191,6 +199,7 @@ class SweepViewModel(
                 container.media,
                 container.decisions,
                 container.frames,
+                container.session,
             ) as T
     }
 }
