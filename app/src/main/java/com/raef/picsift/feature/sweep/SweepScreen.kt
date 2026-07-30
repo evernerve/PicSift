@@ -154,12 +154,12 @@ fun SweepScreen(
                     )
 
                     // Orbs float over the card's lower edge rather than below it.
-                    AnimatedVisibility(
-                        visible = !trimming,
-                        enter = fadeIn(Motion.quick()) + slideInVertically(Motion.arrive()) { it / 2 },
-                        exit = fadeOut(Motion.quick()) + slideOutVertically(Motion.quick()) { it / 2 },
-                        modifier = Modifier.align(Alignment.BottomCenter),
-                    ) {
+                    //
+                    // A plain `if` rather than AnimatedVisibility: this sits in a Box nested inside
+                    // a Column, so the enclosing ColumnScope is still a visible implicit receiver
+                    // and overload resolution picks AnimatedVisibility's ColumnScope variant, which
+                    // then cannot bind. The orbs animate themselves on appearance anyway.
+                    if (!trimming) {
                         ActionOrbs(
                             enabled = true,
                             isVideo = current.type == MediaType.VIDEO,
@@ -171,6 +171,7 @@ fun SweepScreen(
                                 trimming = true
                                 onOpenTrim(current)
                             },
+                            modifier = Modifier.align(Alignment.BottomCenter),
                         )
                     }
                 }
@@ -613,13 +614,18 @@ private fun Filmstrip(state: SweepState, current: MediaItem?, onFocus: (MediaIte
         verticalAlignment = Alignment.CenterVertically,
     ) {
         items(history, key = { "h${it.first.id}" }) { (item, decision) ->
-            StripThumb(item, decision, item.id == current?.id) { onFocus(item) }
+            // onClick named explicitly: StripThumb's last parameter is `dim`, so a trailing lambda
+            // would silently bind there instead.
+            StripThumb(item, decision, item.id == current?.id, onClick = { onFocus(item) })
         }
         if (current != null) {
-            item(key = "c${current.id}") { StripThumb(current, null, true, null) }
+            item(key = "c${current.id}") {
+                StripThumb(item = current, badge = null, isCurrent = true, onClick = null)
+            }
         }
         items(upcoming, key = { "u${it.id}" }) { item ->
-            StripThumb(item, null, false, null, dim = true)
+            // Dimmed so the eye is not pulled forward past the decision at hand.
+            StripThumb(item = item, badge = null, isCurrent = false, onClick = null, dim = true)
         }
     }
 }
