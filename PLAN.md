@@ -125,6 +125,19 @@ That trade is especially bad here because CI is the only compiler, so every adde
 a failure mode we cannot reproduce locally. If a second module or swappable test graphs ever
 appear, introducing Hilt then is a contained change.
 
+**Revision: TextureView, not SurfaceView, for video.** A SurfaceView is a separate window layer and
+ignores Compose's `graphicsLayer` — inside a draggable card the video would stay pinned while the
+card tilted away. TextureView renders in-hierarchy and honours the transform, at the cost of a little
+memory and a frame of latency. media3's `PlayerView` is avoided entirely: it competes for the touch
+events the swipe gesture needs.
+
+**Revision: video aspect ratio comes from the decoder.** MediaStore's `WIDTH`/`HEIGHT` describe the
+*stored* frame, not the displayed one. A phone filming in portrait stores 1920x1080 plus a 90° flag
+because the sensor is mounted sideways, so reading the columns literally stretches every camera
+recording — while downloaded videos, which usually carry no rotation flag, look fine. Fixed on both
+sides: `ORIENTATION` is read and applied for the pre-playback poster, and ExoPlayer's reported
+`VideoSize` (which cannot be wrong about the frame it is emitting) overrides it once known.
+
 **Revision: KSP version.** The reference project pairs Kotlin 2.2.20 with KSP `2.2.0-2.0.2`,
 which is an invalid combination — KSP's prefix must match the Kotlin version exactly. Verified
 against the KSP release list and pinned to `2.2.20-2.0.3`.

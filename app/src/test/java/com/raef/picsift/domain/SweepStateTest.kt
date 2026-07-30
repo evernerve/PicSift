@@ -49,6 +49,33 @@ class SweepStateTest {
         assertNull(item(1L).copy(width = 0, height = 1080).aspectRatio)
     }
 
+    @Test
+    fun `a quarter-turn orientation swaps the aspect ratio`() {
+        // The bug this fixes: a phone filming in portrait stores 1920x1080 frames plus a 90 degree
+        // rotation flag, because the sensor is mounted sideways. Reading width/height literally
+        // reports 16:9 for a video that displays 9:16, and the frame gets stretched to fit.
+        val recorded = item(1L).copy(width = 1920, height = 1080, orientationDegrees = 90)
+        assertEquals(1080f / 1920f, recorded.aspectRatio!!, 0.0001f)
+
+        assertEquals(
+            1080f / 1920f,
+            recorded.copy(orientationDegrees = 270).aspectRatio!!,
+            0.0001f,
+        )
+    }
+
+    @Test
+    fun `half-turn and zero orientation leave the aspect ratio alone`() {
+        // 180 degrees is upside down, not sideways -- the shape is unchanged.
+        val landscape = item(1L).copy(width = 1920, height = 1080, orientationDegrees = 180)
+        assertEquals(1920f / 1080f, landscape.aspectRatio!!, 0.0001f)
+        assertEquals(
+            1920f / 1080f,
+            landscape.copy(orientationDegrees = 0).aspectRatio!!,
+            0.0001f,
+        )
+    }
+
     private val items = (1L..5L).map { item(it) }
 
     private fun state(decisions: Map<Long, Decision>, focused: Long? = null) =

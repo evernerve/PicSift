@@ -3,6 +3,7 @@ package com.raef.picsift.feature.sweep
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -516,6 +517,13 @@ private fun StripThumb(
             modifier = Modifier.fillMaxSize(),
         )
 
+        TypeBadge(
+            item = item,
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(start = 4.dp, bottom = if (isCurrent) 6.dp else 4.dp),
+        )
+
         if (isCurrent) {
             Box(
                 Modifier
@@ -548,6 +556,50 @@ private fun StripThumb(
                     fontWeight = FontWeight.Bold,
                 )
             }
+        }
+    }
+}
+
+/**
+ * Marks each filmstrip thumbnail as photo or video, so you can see what is coming before it arrives.
+ *
+ * Deliberately asymmetric in weight. Video is the exceptional case and the one that changes how you
+ * handle a card — it might need watching, or trimming — so it gets a filled violet chip. Photos are
+ * the overwhelming majority, so their marker is a dim outline echoing the app icon's photo card. A
+ * badge as loud as the video one on every single thumbnail would be noise, not information.
+ */
+@Composable
+private fun TypeBadge(item: MediaItem, modifier: Modifier = Modifier) {
+    if (item.type == MediaType.VIDEO) {
+        Box(
+            modifier
+                .size(16.dp)
+                .clip(RoundedCornerShape(5.dp))
+                .background(PicSiftColors.Trim),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = "▶",
+                style = MaterialTheme.typography.labelSmall,
+                color = PicSiftColors.Surface,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+    } else {
+        Box(
+            modifier
+                .size(16.dp)
+                .clip(RoundedCornerShape(5.dp))
+                .background(PicSiftColors.Surface.copy(alpha = 0.55f))
+                .border(1.dp, PicSiftColors.OnSurfaceVariant.copy(alpha = 0.7f), RoundedCornerShape(5.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                Modifier
+                    .size(5.dp)
+                    .clip(CircleShape)
+                    .background(PicSiftColors.OnSurfaceVariant),
+            )
         }
     }
 }

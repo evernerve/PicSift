@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
 import androidx.media3.exoplayer.ExoPlayer
 import coil3.compose.AsyncImage
 import com.raef.picsift.core.designsystem.PicSiftColors
@@ -98,6 +99,16 @@ fun VideoPreview(
     var firstFrameRendered by remember(item.id) { mutableStateOf(false) }
     var muted by remember { mutableStateOf(true) }
 
+    /**
+     * The decoder's own idea of the frame shape, which overrides MediaStore's once known.
+     *
+     * MediaStore's WIDTH/HEIGHT/ORIENTATION are only as good as whatever wrote the file, and for
+     * camera recordings they routinely disagree with what the decoder produces. The decoder cannot
+     * be wrong about the frame it is emitting, so it wins; MediaStore is just the opening guess that
+     * shapes the poster before playback starts.
+     */
+    var decodedAspect by remember(item.id) { mutableStateOf<Float?>(null) }
+
     LaunchedEffect(item.id) {
         firstFrameRendered = false
         player.setMediaItem(ExoMediaItem.fromUri(uri))
@@ -109,6 +120,15 @@ fun VideoPreview(
         val listener = object : Player.Listener {
             override fun onRenderedFirstFrame() {
                 firstFrameRendered = true
+            }
+
+            override fun onVideoSizeChanged(videoSize: VideoSize) {
+                if (videoSize.width <= 0 || videoSize.height <= 0) return
+                // pixelWidthHeightRatio covers anamorphic content, where square pixels cannot be
+                // assumed. Rotation needs no handling here: on every API level this app supports,
+                // the decoder applies it and reports unappliedRotationDegrees as 0.
+                decodedAspect =
+                    (videoSize.width * videoSize.pixelWidthHeightRatio) / videoSize.height
             }
         }
         player.addListener(listener)
@@ -130,7 +150,7 @@ fun VideoPreview(
             )
         }
 
-        val aspect = item.aspectRatio
+        val aspect = decodedAspect ?: item.aspectRatio
         AndroidView(
             factory = { context ->
                 TextureView(context).also { view ->

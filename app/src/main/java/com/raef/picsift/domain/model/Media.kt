@@ -32,10 +32,31 @@ data class MediaItem(
      */
     val width: Int = 0,
     val height: Int = 0,
+    /**
+     * Rotation MediaStore says should be applied on display, in degrees.
+     *
+     * This is the trap that makes camera recordings look stretched. A phone filming in portrait
+     * usually stores the frames *landscape* — 1920x1080 — plus a 90 degree rotation flag, because
+     * the sensor is mounted sideways. So WIDTH and HEIGHT describe the stored frame, not the frame
+     * you see. Downloaded videos generally carry no rotation flag, which is exactly why they looked
+     * right while recordings did not.
+     */
+    val orientationDegrees: Int = 0,
 ) {
-    /** Width/height, or null when the dimensions are unknown or nonsensical. */
+    /**
+     * Displayed width/height, with rotation applied. Null when the dimensions are unknown or
+     * nonsensical — common enough that callers must handle it rather than assume.
+     */
     val aspectRatio: Float?
-        get() = if (width > 0 && height > 0) width.toFloat() / height else null
+        get() {
+            if (width <= 0 || height <= 0) return null
+            val quarterTurned = orientationDegrees == 90 || orientationDegrees == 270
+            return if (quarterTurned) {
+                height.toFloat() / width
+            } else {
+                width.toFloat() / height
+            }
+        }
 }
 
 /** A month's worth of items, plus the progress figures the month grid renders. */

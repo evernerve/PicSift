@@ -36,6 +36,7 @@ class MediaScanner(private val resolver: ContentResolver) {
             MediaStore.MediaColumns.DISPLAY_NAME,
             MediaStore.MediaColumns.WIDTH,
             MediaStore.MediaColumns.HEIGHT,
+            MediaStore.MediaColumns.ORIENTATION,
         )
 
         val selection = "${MediaStore.Files.FileColumns.MEDIA_TYPE} IN (?, ?)"
@@ -66,6 +67,7 @@ class MediaScanner(private val resolver: ContentResolver) {
             val nameCol = cursor.getColumnIndex(MediaStore.MediaColumns.DISPLAY_NAME)
             val widthCol = cursor.getColumnIndex(MediaStore.MediaColumns.WIDTH)
             val heightCol = cursor.getColumnIndex(MediaStore.MediaColumns.HEIGHT)
+            val orientationCol = cursor.getColumnIndex(MediaStore.MediaColumns.ORIENTATION)
 
             while (cursor.moveToNext()) {
                 val mediaType = when (cursor.getInt(typeCol)) {
@@ -84,6 +86,7 @@ class MediaScanner(private val resolver: ContentResolver) {
                     displayName = cursor.stringOrNull(nameCol) ?: "",
                     width = cursor.longOrNull(widthCol)?.toInt() ?: 0,
                     height = cursor.longOrNull(heightCol)?.toInt() ?: 0,
+                    orientationDegrees = cursor.longOrNull(orientationCol)?.toInt() ?: 0,
                 )
             }
         }
