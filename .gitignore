@@ -21,6 +21,11 @@ release/
 keystore.properties
 signing.properties
 
+# ...except the debug keystore, which MUST be committed. Without a stable debug key, every CI
+# build is signed differently and each install wipes app data. It holds the same publicly known
+# credentials as Android's default debug keystore and signs nothing anyone trusts.
+!keystore/picsift-debug.jks
+
 # --- Generated / build outputs ---
 *.apk
 *.aab

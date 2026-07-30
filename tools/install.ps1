@@ -52,8 +52,20 @@ function Find-Adb {
 
 $adb = Find-Adb
 
+# adb writes ordinary progress ("daemon not running; starting now") to stderr. Under
+# $ErrorActionPreference = 'Stop' that becomes a *terminating* error, which is what killed the
+# script before its own recovery branch could run. Native commands get their own relaxed scope
+# here; the output text is the real signal.
+#
+# Not named $Args: that is a PowerShell automatic variable and shadowing it breaks argument binding.
+function Invoke-Adb {
+    param([Parameter(ValueFromRemainingArguments = $true)][string[]]$AdbArgs)
+    $ErrorActionPreference = 'Continue'
+    return (& $adb @AdbArgs 2>&1 | Out-String)
+}
+
 # --- Is a phone actually attached and authorised? ---------------------------------
-$devices = & $adb devices | Select-Object -Skip 1 | Where-Object { $_ -match '\S' }
+$devices = (Invoke-Adb devices) -split "`n" | Select-Object -Skip 1 | Where-Object { $_ -match '\S' }
 $ready   = $devices | Where-Object { $_ -match "`tdevice$" }
 
 if (-not $ready) {
@@ -67,7 +79,7 @@ Write-Host "Device ready." -ForegroundColor Green
 # --- Crash-only mode: no install, just the trace ----------------------------------
 if ($Crash) {
     Write-Host "`nLast crash trace:`n" -ForegroundColor Yellow
-    & $adb logcat -b crash -d
+    Write-Host (Invoke-Adb logcat -b crash -d)
     exit 0
 }
 
@@ -121,14 +133,15 @@ $apkPath = Resolve-Apk
 $apkInfo = Get-Item $apkPath
 Write-Host "Installing $($apkInfo.Name)  ($([math]::Round($apkInfo.Length / 1MB, 1)) MB, built $($apkInfo.LastWriteTime.ToString('HH:mm')))" -ForegroundColor Cyan
 
-$installOutput = & $adb install -r $apkPath 2>&1 | Out-String
+$installOutput = Invoke-Adb install -r $apkPath
 
 if ($installOutput -match 'INSTALL_FAILED_UPDATE_INCOMPATIBLE|signatures do not match') {
-    # Happens when the signing key changes between builds, which CI can do. Reinstalling clears the
-    # app's data too, so the decision ledger starts empty -- worth saying out loud.
-    Write-Host "Signature mismatch. Uninstalling the old build first (this clears saved decisions)." -ForegroundColor Yellow
-    & $adb uninstall $PackageName | Out-Null
-    $installOutput = & $adb install -r $apkPath 2>&1 | Out-String
+    # Should no longer happen: the debug keystore is committed, so every build is signed identically.
+    # Kept for the one-time transition from an older, differently-signed install.
+    Write-Host "Signature mismatch with the installed build." -ForegroundColor Yellow
+    Write-Host "Uninstalling it first. This clears saved decisions once; future updates will not." -ForegroundColor Yellow
+    Invoke-Adb uninstall $PackageName | Out-Null
+    $installOutput = Invoke-Adb install -r $apkPath
 }
 
 if ($installOutput -notmatch 'Success') {
@@ -138,16 +151,19 @@ if ($installOutput -notmatch 'Success') {
 Write-Host "Installed." -ForegroundColor Green
 
 if (-not $NoLaunch) {
-    & $adb shell am start -n $Activity | Out-Null
+    Invoke-Adb shell am start -n $Activity | Out-Null
     Write-Host "Launched." -ForegroundColor Green
 }
 
 if ($Logs) {
     Write-Host "`nStreaming logs. Ctrl+C to stop.`n" -ForegroundColor Yellow
-    & $adb logcat -c
-    # Filtered to this app's process so the output is readable rather than the whole system.
-    $pidValue = (& $adb shell pidof $PackageName).Trim()
-    if ($pidValue) {
+    Invoke-Adb logcat -c | Out-Null
+    # Give the process a moment to exist before asking for its id.
+    Start-Sleep -Milliseconds 800
+    $pidValue = (Invoke-Adb shell pidof $PackageName).Trim()
+    $ErrorActionPreference = 'Continue'
+    if ($pidValue -match '^\d+$') {
+        # Filtered to this app's process, so the output is readable rather than the whole system.
         & $adb logcat --pid=$pidValue
     } else {
         & $adb logcat "*:E"

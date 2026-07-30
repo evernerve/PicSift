@@ -17,10 +17,31 @@ android {
         versionName = "0.1.0-stage1a"
     }
 
+    signingConfigs {
+        getByName("debug") {
+            // A committed debug keystore, not the auto-generated one.
+            //
+            // Every CI runner starts clean, so AGP generates a *fresh* debug key on each build.
+            // Consecutive CI builds therefore have different signatures, and installing one over
+            // the last fails with INSTALL_FAILED_UPDATE_INCOMPATIBLE. The only way through is to
+            // uninstall first, which wipes app data -- meaning every single update would silently
+            // destroy the decision ledger and all sweep progress.
+            //
+            // Committing this is safe and standard: it carries the same publicly known credentials
+            // as Android's own default debug keystore. It signs nothing that anyone trusts, and it
+            // must never be used for a release build.
+            storeFile = rootProject.file("keystore/picsift-debug.jks")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
+            signingConfig = signingConfigs.getByName("debug")
         }
         release {
             // Release signing arrives in Stage 4. Until then CI ships debug APKs,
