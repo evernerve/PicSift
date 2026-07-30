@@ -56,7 +56,23 @@ import java.util.Locale
 import kotlin.math.abs
 
 /** What the trim sheet hands back when the user confirms. */
-data class TrimConfirmation(val item: MediaItem, val range: TrimRange, val replaceOriginal: Boolean)
+data class TrimConfirmation(
+    val item: MediaItem,
+    val range: TrimRange,
+    val replaceOriginal: Boolean,
+    /** 1.0 leaves timing alone; above that the clip plays faster and gets proportionally shorter. */
+    val speed: Float,
+) {
+    val changesAnything: Boolean get() = !range.isWholeClip || speed != 1f
+}
+
+/**
+ * Playback speeds offered.
+ *
+ * Stops at 4x deliberately. Past that a clip stops reading as a sped-up moment and becomes an
+ * unwatchable blur, and the file is usually short enough by then that the saving no longer matters.
+ */
+val SPEED_OPTIONS = listOf(1f, 1.5f, 2f, 3f, 4f)
 
 /**
  * The trim editor, presented over the card rather than as its own screen.
@@ -84,6 +100,7 @@ fun TrimSheet(
     /** Which handle is under the finger, for the floating timestamp. Null when not dragging. */
     var activeHandle by remember(item.id) { mutableStateOf<Boolean?>(null) }
     var replaceOriginal by remember { mutableStateOf(true) }
+    var speed by remember(item.id) { mutableFloatStateOf(1f) }
 
     /**
      * Where playback actually is, polled while the sheet is open.
@@ -195,11 +212,18 @@ fun TrimSheet(
                 fontWeight = FontWeight.SemiBold,
             )
 
-            Spacer(Modifier.height(2.dp))
+            Spacer(Modifier.height(Spacing.sm))
+            SpeedRow(selected = speed, onSelect = { speed = it })
+
+            Spacer(Modifier.height(Spacing.xs))
             Text(
-                text = estimateLine(item, range),
+                text = estimateLine(item, range, speed),
                 style = MaterialTheme.typography.labelSmall,
-                color = if (range.isWholeClip) PicSiftColors.OnSurfaceVariant else PicSiftColors.Accent,
+                color = if (range.isWholeClip && speed == 1f) {
+                    PicSiftColors.OnSurfaceVariant
+                } else {
+                    PicSiftColors.Accent
+                },
             )
 
             if (notice != null) {
@@ -254,13 +278,19 @@ fun TrimSheet(
                     modifier = Modifier.weight(1f),
                 ) { onGrabFrame(player.currentPosition) }
 
+                val confirmation = TrimConfirmation(item, range, replaceOriginal, speed)
                 SheetButton(
-                    label = if (range.isWholeClip) "Nothing trimmed" else "Trim in background",
+                    label = when {
+                        !confirmation.changesAnything -> "No changes yet"
+                        range.isWholeClip -> "Speed up in background"
+                        speed != 1f -> "Trim and speed up"
+                        else -> "Trim in background"
+                    },
                     color = PicSiftColors.Trim,
                     filled = true,
-                    enabled = !range.isWholeClip,
+                    enabled = confirmation.changesAnything,
                     modifier = Modifier.weight(1.4f),
-                ) { onConfirm(TrimConfirmation(item, range, replaceOriginal)) }
+                ) { onConfirm(confirmation) }
             }
         }
     }
@@ -455,6 +485,54 @@ private fun Handle(offsetPx: Float, width: Dp, active: Boolean) {
     }
 }
 
+/**
+ * Playback speed, offered alongside trimming rather than instead of it.
+ *
+ * Cutting and speeding up solve different problems with the same footage: a trim removes the part
+ * you do not want, speed keeps all of it but stops it outstaying its welcome. A two-minute clip of
+ * something slow is often worth keeping at 3x and worth nothing at 1x. They combine freely.
+ */
+@Composable
+private fun SpeedRow(selected: Float, onSelect: (Float) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+        Text(
+            text = "SPEED",
+            style = MaterialTheme.typography.labelSmall,
+            color = PicSiftColors.OnSurfaceVariant,
+            modifier = Modifier.align(Alignment.CenterVertically).padding(end = Spacing.xs),
+        )
+        SPEED_OPTIONS.forEach { option ->
+            val isSelected = option == selected
+            val bg by animateColorAsState(
+                targetValue = if (isSelected) PicSiftColors.Trim else PicSiftColors.SurfaceHigh,
+                animationSpec = Motion.quick(),
+                label = "speedBg",
+            )
+            val fg by animateColorAsState(
+                targetValue = if (isSelected) PicSiftColors.Surface else PicSiftColors.OnSurfaceVariant,
+                animationSpec = Motion.quick(),
+                label = "speedFg",
+            )
+            Box(
+                Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(bg)
+                    .clickable { onSelect(option) }
+                    .padding(vertical = 7.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = if (option == 1f) "1x" else formatSpeed(option),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = fg,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun SheetButton(
     label: String,
@@ -515,12 +593,32 @@ private fun SheetButton(
  * available depends on the container and codec, and we cannot know until we try. So the wording
  * promises "usually", not "always". Overclaiming here would be worse than saying nothing.
  */
-private fun estimateLine(item: MediaItem, range: TrimRange): String {
-    if (range.isWholeClip) return "Drag the handles to choose what to keep."
-    val saved = range.estimatedSavedBytes(item.sizeBytes)
-    val cut = formatTime(range.removedMs)
-    return "Cuts $cut · saves roughly ${formatBytes(saved)} · usually instant for MP4"
+private fun estimateLine(item: MediaItem, range: TrimRange, speed: Float): String {
+    val trimmed = !range.isWholeClip
+    if (!trimmed && speed == 1f) return "Drag the handles, or pick a speed."
+
+    // Trimming removes time; speeding up compresses what is left. Both shrink the file roughly in
+    // proportion to the duration they remove, so the estimate composes.
+    val keptMs = (range.selectedMs / speed).toLong()
+    val removedMs = (item.durationMs ?: range.durationMs) - keptMs
+    val fraction = if (range.durationMs > 0) removedMs.toFloat() / range.durationMs else 0f
+    val saved = (item.sizeBytes * fraction).toLong().coerceIn(0L, item.sizeBytes)
+
+    val what = when {
+        trimmed && speed != 1f -> "Cuts to ${formatTime(keptMs)} at ${formatSpeed(speed)}"
+        trimmed -> "Cuts to ${formatTime(keptMs)}"
+        else -> "${formatSpeed(speed)} — ${formatTime(keptMs)} instead of ${formatTime(range.durationMs)}"
+    }
+
+    // Speed changes force a re-encode: every frame has to be rebuilt, so the edit-list shortcut that
+    // makes a plain trim instant does not apply. Saying so up front is the difference between a wait
+    // that feels reasonable and one that feels broken.
+    val cost = if (speed == 1f) "usually instant for MP4" else "re-encodes, so give it a moment"
+    return "$what · saves roughly ${formatBytes(saved)} · $cost"
 }
+
+private fun formatSpeed(speed: Float): String =
+    if (speed == speed.toInt().toFloat()) "${speed.toInt()}x" else "${speed}x"
 
 private fun formatTime(ms: Long): String {
     val totalSeconds = ms / 1000

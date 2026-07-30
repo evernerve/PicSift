@@ -37,6 +37,7 @@ import com.raef.picsift.core.permission.MediaAccess
 import com.raef.picsift.core.permission.MediaPermissions
 import com.raef.picsift.data.MediaScanner
 import com.raef.picsift.data.repository.DecisionRepository
+import com.raef.picsift.domain.model.Decision
 import com.raef.picsift.feature.months.MonthCard
 import com.raef.picsift.feature.months.MonthsScreen
 import com.raef.picsift.feature.months.MonthsViewModel
@@ -271,9 +272,17 @@ private fun SweepRoute(
         onCloseTrim = vm::clearStrip,
         onGrabFrame = vm::grabFrame,
         onConfirmTrim = { confirmation ->
+            // Editing a clip *is* a decision about it, so the card resolves rather than coming back
+            // round for a swipe you have already effectively made.
+            //
+            // Recorded as KEEP even when the original is due to be replaced. The worker upgrades it
+            // to DELETE once the new file verifiably exists — so a failed export leaves the original
+            // kept and intact, which is the safe way round. Getting this backwards would condemn
+            // footage on the strength of an export that never happened.
+            vm.decide(confirmation.item, Decision.KEEP)
+
             // Enqueued rather than awaited: the point of trimming here is that it does not
-            // interrupt the sweep. The worker publishes the result and, only on success, marks the
-            // original for review.
+            // interrupt the sweep.
             TrimExportWorker.enqueue(
                 context = context,
                 sourceUri = MediaScanner.uriFor(confirmation.item),
@@ -285,8 +294,10 @@ private fun SweepRoute(
                 dateTakenMs = confirmation.item.dateTakenMs,
                 sizeBytes = confirmation.item.sizeBytes,
                 replaceOriginal = confirmation.replaceOriginal,
+                speed = confirmation.speed,
+                durationMs = confirmation.item.durationMs ?: 0L,
             )
-            vm.noticeTrimQueued()
+            vm.noticeTrimQueued(confirmation.speed != 1f)
         },
         modifier = modifier,
     )

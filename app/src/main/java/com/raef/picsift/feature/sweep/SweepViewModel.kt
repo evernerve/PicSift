@@ -76,8 +76,14 @@ class SweepViewModel(
      * this screen. That is worth doing, but a fabricated spinner would be worse than a clear
      * sentence — and the trimmed clip genuinely does surface by itself, in the month's review pile.
      */
-    fun noticeTrimQueued() {
-        showNotice("Trimming in the background — the result appears in this month's review")
+    fun noticeTrimQueued(spedUp: Boolean) {
+        showNotice(
+            if (spedUp) {
+                "Kept. Re-encoding in the background — it'll appear in your gallery shortly"
+            } else {
+                "Kept. Trimming in the background — the result appears in this month's review"
+            }
+        )
     }
 
     private fun showNotice(text: String) {
@@ -177,12 +183,28 @@ class SweepViewModel(
         focusedId.value = null
     }
 
+    /**
+     * Applies an override only while the database has nothing to say about that item.
+     *
+     * An override exists purely to bridge the gap until a write lands. Once a row exists, the
+     * database is the better source and the override must stand aside — otherwise it outlives its
+     * purpose and starts masking later, legitimate changes.
+     *
+     * That is not hypothetical. Confirming a trim records KEEP so the card resolves immediately;
+     * the export worker later upgrades that same item to DELETE once the trimmed file verifiably
+     * exists. A permanently-winning override would hide that upgrade for the rest of the session,
+     * and the item would quietly never reach the review pile.
+     *
+     * Undo still works because it deletes the row *and* sets a null override: with no row present
+     * the override applies, and the item correctly returns to being unjudged.
+     */
     private fun Map<Long, Decision>.applyOverrides(
         overrides: Map<Long, Decision?>,
     ): Map<Long, Decision> {
         if (overrides.isEmpty()) return this
         val merged = toMutableMap()
         overrides.forEach { (id, decision) ->
+            if (containsKey(id)) return@forEach
             if (decision == null) merged.remove(id) else merged[id] = decision
         }
         return merged

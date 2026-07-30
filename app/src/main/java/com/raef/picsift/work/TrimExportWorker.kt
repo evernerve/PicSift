@@ -5,9 +5,14 @@ import android.content.Context
 import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
+import androidx.media3.common.audio.AudioProcessor
+import androidx.media3.common.audio.SonicAudioProcessor
+import androidx.media3.common.Effect
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.effect.SpeedChangeEffect
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.Effects
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.Transformer
@@ -56,15 +61,19 @@ class TrimExportWorker(
         val dateTakenMs = inputData.getLong(KEY_DATE_TAKEN_MS, 0L)
         val replaceOriginal = inputData.getBoolean(KEY_REPLACE_ORIGINAL, true)
         val sizeBytes = inputData.getLong(KEY_SIZE_BYTES, 0L)
+        // Defaults to 1.0 so an older queued job from a previous version still exports sanely.
+        val speed = inputData.getFloat(KEY_SPEED, 1f).coerceIn(0.25f, 8f)
 
         if (sourceId <= 0L || startMs < 0L || endMs <= startMs) return Result.failure()
 
         val app = applicationContext as PicSiftApp
-        val outputName = trimmedName(displayName)
+        val sourceDurationMs = inputData.getLong(KEY_DURATION_MS, 0L)
+        val wasTrimmed = sourceDurationMs <= 0L || (endMs - startMs) < sourceDurationMs - 250L
+        val outputName = editedName(displayName, speed, wasTrimmed)
         val scratch = File(applicationContext.cacheDir, "trim_${sourceId}_${System.currentTimeMillis()}.mp4")
 
         try {
-            export(sourceUri, startMs, endMs, scratch)
+            export(sourceUri, startMs, endMs, speed, scratch)
 
             if (!scratch.exists() || scratch.length() <= 0L) return Result.failure()
 
@@ -105,7 +114,13 @@ class TrimExportWorker(
      * dispatcher; the actual encoding happens on its own internal threads regardless.
      */
     @androidx.annotation.OptIn(markerClass = [UnstableApi::class])
-    private suspend fun export(source: Uri, startMs: Long, endMs: Long, target: File) {
+    private suspend fun export(
+        source: Uri,
+        startMs: Long,
+        endMs: Long,
+        speed: Float,
+        target: File,
+    ) {
         withContext(Dispatchers.Main) {
             suspendCancellableCoroutine<Unit> { continuation ->
                 val clipped = ExoMediaItem.Builder()
@@ -119,10 +134,11 @@ class TrimExportWorker(
                     .build()
 
                 val transformer = Transformer.Builder(applicationContext)
-                    // Writes an MP4 edit list instead of re-encoding when the edit is trim-only and
-                    // the codecs allow it. That is the difference between a near-instant, lossless
-                    // trim and a full transcode of a 4K clip.
-                    .experimentalSetMp4EditListTrimEnabled(true)
+                    // Writes an MP4 edit list instead of re-encoding, but only for a trim-only edit
+                    // — that is the difference between a near-instant, lossless trim and a full
+                    // transcode of a 4K clip. A speed change rewrites every frame's timing, so the
+                    // shortcut cannot apply and asking for it would only be misleading.
+                    .experimentalSetMp4EditListTrimEnabled(speed == 1f)
                     .addListener(object : Transformer.Listener {
                         override fun onCompleted(composition: Composition, result: ExportResult) {
                             if (continuation.isActive) continuation.resume(Unit)
@@ -142,10 +158,22 @@ class TrimExportWorker(
 
                 continuation.invokeOnCancellation { runCatching { transformer.cancel() } }
 
-                transformer.start(
-                    EditedMediaItem.Builder(clipped).build(),
-                    target.absolutePath,
-                )
+                val edited = EditedMediaItem.Builder(clipped).apply {
+                    if (speed != 1f) {
+                        // Audio and video are sped up together and by the same factor. Changing only
+                        // the video track is a classic way to produce a clip whose sound drifts
+                        // steadily out of sync with the picture.
+                        val audio = SonicAudioProcessor().apply { setSpeed(speed) }
+                        setEffects(
+                            Effects(
+                                listOf<AudioProcessor>(audio),
+                                listOf<Effect>(SpeedChangeEffect(speed)),
+                            )
+                        )
+                    }
+                }.build()
+
+                transformer.start(edited, target.absolutePath)
             }
         }
     }
@@ -188,10 +216,24 @@ class TrimExportWorker(
             }
         }
 
-    private fun trimmedName(source: String): String {
+    /** Named for what was actually done, so the file is identifiable in a gallery months later. */
+    private fun editedName(source: String, speed: Float, trimmed: Boolean): String {
         val base = source.substringBeforeLast('.', source)
-        return "${base}_trimmed_${System.currentTimeMillis()}.mp4"
+        val suffix = when {
+            trimmed && speed != 1f -> "trimmed_${formatSpeedTag(speed)}"
+            speed != 1f -> formatSpeedTag(speed)
+            else -> "trimmed"
+        }
+        return "${base}_${suffix}_${System.currentTimeMillis()}.mp4"
     }
+
+    /** "2x", or "1_5x" — a decimal point in a filename is asking for trouble. */
+    private fun formatSpeedTag(speed: Float): String =
+        if (speed == speed.toInt().toFloat()) {
+            "${speed.toInt()}x"
+        } else {
+            "${speed.toString().replace('.', '_')}x"
+        }
 
     private fun String.toUri(): Uri? = runCatching { Uri.parse(this) }.getOrNull()
 
@@ -207,6 +249,8 @@ class TrimExportWorker(
         private const val KEY_DATE_TAKEN_MS = "dateTakenMs"
         private const val KEY_REPLACE_ORIGINAL = "replaceOriginal"
         private const val KEY_SIZE_BYTES = "sizeBytes"
+        private const val KEY_SPEED = "speed"
+        private const val KEY_DURATION_MS = "durationMs"
         const val KEY_OUTPUT_URI = "outputUri"
 
         fun enqueue(
@@ -220,6 +264,8 @@ class TrimExportWorker(
             dateTakenMs: Long?,
             sizeBytes: Long,
             replaceOriginal: Boolean,
+            speed: Float,
+            durationMs: Long,
         ) {
             val data: Data = workDataOf(
                 KEY_SOURCE_URI to sourceUri.toString(),
@@ -231,6 +277,8 @@ class TrimExportWorker(
                 KEY_DATE_TAKEN_MS to (dateTakenMs ?: 0L),
                 KEY_SIZE_BYTES to sizeBytes,
                 KEY_REPLACE_ORIGINAL to replaceOriginal,
+                KEY_SPEED to speed,
+                KEY_DURATION_MS to durationMs,
             )
 
             val request = OneTimeWorkRequestBuilder<TrimExportWorker>()
