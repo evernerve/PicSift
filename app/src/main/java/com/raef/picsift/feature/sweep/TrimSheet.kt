@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -85,6 +86,22 @@ fun TrimSheet(
     var replaceOriginal by remember { mutableStateOf(true) }
 
     /**
+     * Where playback actually is, polled while the sheet is open.
+     *
+     * ExoPlayer has no position callback — `currentPosition` is a value you read, so a playhead has
+     * to sample it. 50 ms is about 20 updates a second, which is smooth for a 2dp line and costs
+     * nothing next to the video decode already running. It follows seeks too, so dragging a handle
+     * moves the playhead with it.
+     */
+    var playheadMs by remember(item.id) { mutableLongStateOf(0L) }
+    LaunchedEffect(item.id) {
+        while (true) {
+            playheadMs = player.currentPosition.coerceIn(0L, duration.coerceAtLeast(0L))
+            delay(50)
+        }
+    }
+
+    /**
      * Loops the selected range by polling rather than by clipping the media item.
      *
      * Clipping would be tidier, but it also prevents seeking outside the clip — which is exactly
@@ -117,9 +134,15 @@ fun TrimSheet(
                     fontWeight = FontWeight.Bold,
                 )
                 Spacer(Modifier.width(Spacing.sm))
+                // Position against total length, the readout you want while scrubbing.
                 Text(
-                    text = "${formatTime(range.startMs)} → ${formatTime(range.endMs)}" +
-                        "  ·  keeps ${formatTime(range.selectedMs)}",
+                    text = formatTime(playheadMs),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = PicSiftColors.OnSurface,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = " / ${formatTime(duration)}",
                     style = MaterialTheme.typography.labelSmall,
                     color = PicSiftColors.OnSurfaceVariant,
                 )
@@ -140,6 +163,7 @@ fun TrimSheet(
             Scrubber(
                 strip = strip,
                 range = range,
+                playheadFraction = if (duration > 0L) playheadMs.toFloat() / duration else 0f,
                 activeHandleStart = activeHandle,
                 onScrub = { fraction, movingStart, isDragging ->
                     val atMs = (fraction.coerceIn(0f, 1f) * duration).toLong()
@@ -161,6 +185,17 @@ fun TrimSheet(
             )
 
             Spacer(Modifier.height(Spacing.sm))
+            // The selection itself, moved below the scrubber now that the header carries the
+            // playhead. It reads better directly under the thing it describes anyway.
+            Text(
+                text = "${formatTime(range.startMs)} → ${formatTime(range.endMs)}" +
+                    "  ·  keeps ${formatTime(range.selectedMs)}",
+                style = MaterialTheme.typography.labelSmall,
+                color = PicSiftColors.Trim,
+                fontWeight = FontWeight.SemiBold,
+            )
+
+            Spacer(Modifier.height(2.dp))
             Text(
                 text = estimateLine(item, range),
                 style = MaterialTheme.typography.labelSmall,
@@ -242,6 +277,7 @@ fun TrimSheet(
 private fun Scrubber(
     strip: List<Bitmap>,
     range: TrimRange,
+    playheadFraction: Float,
     activeHandleStart: Boolean?,
     onScrub: (fraction: Float, movingStart: Boolean, isDragging: Boolean) -> Unit,
 ) {
@@ -329,8 +365,27 @@ private fun Scrubber(
             )
         }
 
-        // Handles are now purely visual: the gesture lives on the parent, so these need no
-        // pointer input of their own and cannot fight the parent for events.
+        // The playhead, drawn above the dimming so it stays visible in the trimmed-away regions —
+        // seeing where playback is *outside* the selection is exactly how you judge where to put a
+        // handle. Below the handles, so it never obscures the thing you are dragging.
+        val headX = playheadFraction.coerceIn(0f, 1f) * widthPx
+        val headOffset = with(density) {
+            // Centred on the position rather than starting at it, and kept inside the strip so the
+            // line never hangs off either end.
+            val half = 1.5.dp.toPx()
+            (headX - half).coerceIn(0f, (widthPx - 2 * half).coerceAtLeast(0f)).toDp()
+        }
+        Box(
+            Modifier
+                .offset(x = headOffset)
+                .width(3.dp)
+                .fillMaxHeight()
+                .clip(RoundedCornerShape(2.dp))
+                .background(PicSiftColors.OnSurface.copy(alpha = 0.9f)),
+        )
+
+        // Handles are purely visual: the gesture lives on the parent, so these need no pointer
+        // input of their own and cannot fight the parent for events.
         Handle(
             offsetPx = range.startFraction * widthPx,
             width = handleWidth,
@@ -381,6 +436,12 @@ private fun Handle(offsetPx: Float, width: Dp, active: Boolean) {
             .offset(x = with(density) { offsetPx.coerceAtLeast(0f).toDp() })
             .width(width)
             .fillMaxHeight()
+            // Clipped by the handle itself, not left to the parent.
+            //
+            // This is why they looked rectangular once moved: the only rounding came from the
+            // scrubber's own rounded clip, so a handle appeared rounded at the extreme ends and
+            // squared off everywhere in between. Its own clip makes it consistent at every position.
+            .clip(RoundedCornerShape(7.dp))
             .background(if (active) PicSiftColors.Accent else PicSiftColors.Trim),
         contentAlignment = Alignment.Center,
     ) {
