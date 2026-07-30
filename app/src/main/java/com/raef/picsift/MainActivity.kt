@@ -27,12 +27,15 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.raef.picsift.core.designsystem.PicSiftTheme
 import com.raef.picsift.core.permission.MediaAccess
 import com.raef.picsift.core.permission.MediaPermissions
+import com.raef.picsift.data.MediaScanner
+import com.raef.picsift.data.repository.DecisionRepository
 import com.raef.picsift.feature.months.MonthsScreen
 import com.raef.picsift.feature.months.MonthsViewModel
 import com.raef.picsift.feature.summary.SummaryScreen
 import com.raef.picsift.feature.summary.SummaryViewModel
 import com.raef.picsift.feature.sweep.SweepScreen
 import com.raef.picsift.feature.sweep.SweepViewModel
+import com.raef.picsift.work.TrimExportWorker
 import java.time.YearMonth
 
 class MainActivity : ComponentActivity() {
@@ -172,6 +175,9 @@ private fun SweepRoute(
         factory = SweepViewModel.Factory(month, container),
     )
     val state by vm.state.collectAsState()
+    val strip by vm.strip.collectAsState()
+    val notice by vm.notice.collectAsState()
+    val context = LocalContext.current
 
     BackHandler(onBack = onClose)
 
@@ -183,6 +189,29 @@ private fun SweepRoute(
         onFocus = vm::focus,
         onReview = onReview,
         onClose = onClose,
+        strip = strip,
+        notice = notice,
+        onOpenTrim = vm::loadStrip,
+        onCloseTrim = vm::clearStrip,
+        onGrabFrame = vm::grabFrame,
+        onConfirmTrim = { confirmation ->
+            // Enqueued rather than awaited: the point of trimming here is that it does not
+            // interrupt the sweep. The worker publishes the result and, only on success, marks the
+            // original for review.
+            TrimExportWorker.enqueue(
+                context = context,
+                sourceUri = MediaScanner.uriFor(confirmation.item),
+                sourceId = confirmation.item.id,
+                startMs = confirmation.range.startMs,
+                endMs = confirmation.range.endMs,
+                displayName = confirmation.item.displayName,
+                monthKey = DecisionRepository.monthKey(month),
+                dateTakenMs = confirmation.item.dateTakenMs,
+                sizeBytes = confirmation.item.sizeBytes,
+                replaceOriginal = confirmation.replaceOriginal,
+            )
+            vm.noticeTrimQueued()
+        },
         modifier = modifier,
     )
 }

@@ -1,9 +1,11 @@
 package com.raef.picsift.feature.sweep
 
+import android.graphics.Bitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.raef.picsift.AppContainer
+import com.raef.picsift.data.FrameExtractor
 import com.raef.picsift.data.repository.DecisionRepository
 import com.raef.picsift.data.repository.MediaRepository
 import com.raef.picsift.domain.SweepState
@@ -12,6 +14,8 @@ import com.raef.picsift.domain.model.MediaItem
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -21,7 +25,67 @@ class SweepViewModel(
     private val month: YearMonth?,
     private val media: MediaRepository,
     private val decisions: DecisionRepository,
+    private val frames: FrameExtractor,
 ) : ViewModel() {
+
+    /** Frames behind the trim scrubber for the item currently being trimmed. */
+    private val _strip = MutableStateFlow<List<Bitmap>>(emptyList())
+    val strip: StateFlow<List<Bitmap>> = _strip
+
+    /** Transient message about a frame grab or a queued trim. Clears itself. */
+    private val _notice = MutableStateFlow<String?>(null)
+    val notice: StateFlow<String?> = _notice
+
+    private var noticeJob: Job? = null
+
+    private var stripJob: Job? = null
+
+    /** Number of frames behind the scrubber. Twelve reads clearly at phone width. */
+    private val stripFrameCount = 12
+
+    fun loadStrip(item: MediaItem) {
+        stripJob?.cancel()
+        _strip.value = emptyList()
+        stripJob = viewModelScope.launch {
+            _strip.value = frames.stripFrames(item, stripFrameCount)
+        }
+    }
+
+    fun clearStrip() {
+        stripJob?.cancel()
+        // Bitmaps here are decoded at 160px and there are a dozen of them, so this is not a leak
+        // risk -- but holding them across a whole sweep session for a closed sheet is waste.
+        _strip.value = emptyList()
+    }
+
+    fun grabFrame(item: MediaItem, atMs: Long) {
+        viewModelScope.launch {
+            val name = frames.grabFrame(item, atMs)
+            showNotice(
+                if (name != null) "Frame saved to Pictures/PicSift" else "Could not save that frame"
+            )
+        }
+    }
+
+    /**
+     * Says what will happen, rather than showing a progress bar we cannot honestly drive.
+     *
+     * Tracking real export progress would mean observing WorkManager and plumbing per-job state into
+     * this screen. That is worth doing, but a fabricated spinner would be worse than a clear
+     * sentence — and the trimmed clip genuinely does surface by itself, in the month's review pile.
+     */
+    fun noticeTrimQueued() {
+        showNotice("Trimming in the background — the result appears in this month's review")
+    }
+
+    private fun showNotice(text: String) {
+        noticeJob?.cancel()
+        _notice.value = text
+        noticeJob = viewModelScope.launch {
+            delay(3_500)
+            _notice.value = null
+        }
+    }
 
     private val orderedItems = MutableStateFlow<List<MediaItem>>(emptyList())
     private val focusedId = MutableStateFlow<Long?>(null)
@@ -122,6 +186,11 @@ class SweepViewModel(
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
-            SweepViewModel(month, container.media, container.decisions) as T
+            SweepViewModel(
+                month,
+                container.media,
+                container.decisions,
+                container.frames,
+            ) as T
     }
 }

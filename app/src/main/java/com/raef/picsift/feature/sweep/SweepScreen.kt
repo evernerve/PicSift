@@ -1,5 +1,6 @@
 package com.raef.picsift.feature.sweep
 
+import android.graphics.Bitmap
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -65,11 +66,27 @@ fun SweepScreen(
     onFocus: (MediaItem) -> Unit,
     onReview: () -> Unit,
     onClose: () -> Unit,
+    strip: List<Bitmap>,
+    notice: String?,
+    onOpenTrim: (MediaItem) -> Unit,
+    onCloseTrim: () -> Unit,
+    onGrabFrame: (MediaItem, Long) -> Unit,
+    onConfirmTrim: (TrimConfirmation) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var intent by remember { mutableStateOf(SwipeIntent()) }
+    var trimming by remember { mutableStateOf(false) }
     val current = state.current
     val player = rememberSweepPlayer()
+
+    // The sheet belongs to one specific video. If the card changes underneath it -- an undo, a
+    // filmstrip jump -- the sheet must close rather than silently retarget to a different clip.
+    LaunchedEffect(current?.id) {
+        if (trimming) {
+            trimming = false
+            onCloseTrim()
+        }
+    }
 
     // Release the decoder as soon as the top card is not a video. Leaving a prepared player holding
     // a codec while the user swipes through a run of photos wastes a scarce hardware resource --
@@ -184,18 +201,52 @@ fun SweepScreen(
             Spacer(Modifier.height(Spacing.xs))
         }
 
-        Filmstrip(
-            state = state,
-            current = current,
-            onFocus = onFocus,
-        )
+        if (trimming && current != null) {
+            TrimSheet(
+                item = current,
+                player = player,
+                strip = strip,
+                onGrabFrame = { atMs -> onGrabFrame(current, atMs) },
+                notice = notice,
+                onConfirm = { confirmation ->
+                    trimming = false
+                    onCloseTrim()
+                    onConfirmTrim(confirmation)
+                },
+                onDismiss = {
+                    trimming = false
+                    onCloseTrim()
+                },
+            )
+        } else {
+            if (notice != null) {
+                Text(
+                    text = notice,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = PicSiftColors.Trim,
+                    modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs),
+                )
+            }
 
-        ActionBar(
-            enabled = current != null,
-            isVideo = current?.type == MediaType.VIDEO,
-            activeIntent = intent.decision,
-            onDecide = { decision -> current?.let { onDecide(it, decision) } },
-        )
+            Filmstrip(
+                state = state,
+                current = current,
+                onFocus = onFocus,
+            )
+
+            ActionBar(
+                enabled = current != null,
+                isVideo = current?.type == MediaType.VIDEO,
+                activeIntent = intent.decision,
+                onDecide = { decision -> current?.let { onDecide(it, decision) } },
+                onTrim = {
+                    current?.let {
+                        trimming = true
+                        onOpenTrim(it)
+                    }
+                },
+            )
+        }
     }
 }
 
@@ -610,6 +661,7 @@ private fun ActionBar(
     isVideo: Boolean,
     activeIntent: Decision?,
     onDecide: (Decision) -> Unit,
+    onTrim: () -> Unit,
 ) {
     Row(
         Modifier
@@ -635,13 +687,12 @@ private fun ActionBar(
             modifier = Modifier.weight(1f),
         )
         if (isVideo) {
-            // Present but inert until Stage 3, and labelled so it does not look broken.
             ActionButton(
                 glyph = "✂",
                 color = PicSiftColors.Trim,
                 active = false,
-                enabled = false,
-                onClick = {},
+                enabled = enabled,
+                onClick = onTrim,
                 modifier = Modifier.weight(1f),
             )
         }

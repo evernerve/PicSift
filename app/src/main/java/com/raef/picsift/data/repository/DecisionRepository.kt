@@ -47,6 +47,31 @@ class DecisionRepository(private val dao: DecisionDao) {
         return last.mediaId
     }
 
+    /**
+     * Records a decision straight from ids, for callers that no longer hold the [MediaItem].
+     *
+     * The trim export worker needs this: it runs long after the sweep screen that started it may
+     * have been destroyed, and re-scanning MediaStore purely to rebuild one object it already has
+     * the id and size of would be wasteful.
+     */
+    suspend fun recordRaw(
+        mediaId: Long,
+        yearMonthKey: String,
+        decision: Decision,
+        sizeBytes: Long,
+    ) {
+        dao.upsert(
+            DecisionEntity(
+                mediaId = mediaId,
+                yearMonth = yearMonthKey,
+                decision = decision.name,
+                sizeBytes = sizeBytes,
+                decidedAtMs = System.currentTimeMillis(),
+                committed = false,
+            )
+        )
+    }
+
     suspend fun record(item: MediaItem, month: YearMonth?, decision: Decision) {
         dao.upsert(
             DecisionEntity(

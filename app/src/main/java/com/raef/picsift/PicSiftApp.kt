@@ -7,6 +7,7 @@ import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.video.VideoFrameDecoder
+import com.raef.picsift.data.FrameExtractor
 import com.raef.picsift.data.TrashManager
 import com.raef.picsift.data.db.PicSiftDatabase
 import com.raef.picsift.data.repository.DecisionRepository
@@ -35,6 +36,8 @@ class AppContainer(private val context: Context) {
     val decisions: DecisionRepository by lazy { DecisionRepository(database.decisionDao()) }
 
     val trash: TrashManager by lazy { TrashManager(context.contentResolver) }
+
+    val frames: FrameExtractor by lazy { FrameExtractor(context.contentResolver) }
 }
 
 class PicSiftApp : Application(), SingletonImageLoader.Factory {
