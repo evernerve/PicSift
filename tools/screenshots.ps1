@@ -19,7 +19,10 @@
 
 [CmdletBinding()]
 param(
-    [string[]]$Only
+    [string[]]$Only,
+    # Some devices refuse shell writes to /sdcard. /data/local/tmp is always writable by the shell
+    # user, so it is the fallback when a capture comes back empty.
+    [string]$DeviceDir = "/sdcard"
 )
 
 $ErrorActionPreference = 'Stop'
@@ -85,17 +88,30 @@ foreach ($shot in $shots) {
         Write-Host "`r" -NoNewline
     }
 
-    $device = "/sdcard/picsift-shot.png"
-    Invoke-Adb shell screencap -p $device | Out-Null
+    $device = "$DeviceDir/picsift-shot.png"
     $target = Join-Path $outDir "$($shot.name).png"
-    Invoke-Adb pull $device $target | Out-Null
-    Invoke-Adb shell rm $device | Out-Null
 
-    if (Test-Path $target) {
+    # adb's own output is the only diagnostic there is, so it is kept rather than piped to Out-Null.
+    # Swallowing it was why a failure here said nothing useful.
+    $capOut  = Invoke-Adb shell screencap -p $device
+    $pullOut = Invoke-Adb pull $device $target
+    Invoke-Adb shell rm -f $device | Out-Null
+
+    $ok = (Test-Path $target) -and ((Get-Item $target).Length -gt 1024)
+
+    if ($ok) {
         $kb = [math]::Round((Get-Item $target).Length / 1KB)
         Write-Host "   Saved $($shot.name).png ($kb KB)`n" -ForegroundColor Green
     } else {
-        Write-Host "   Capture failed for $($shot.name)`n" -ForegroundColor Red
+        Write-Host "   Capture FAILED for $($shot.name)" -ForegroundColor Red
+        if ($capOut.Trim())  { Write-Host "   screencap: $($capOut.Trim())"  -ForegroundColor DarkGray }
+        if ($pullOut.Trim()) { Write-Host "   pull:      $($pullOut.Trim())" -ForegroundColor DarkGray }
+        if ((Test-Path $target) -and ((Get-Item $target).Length -le 1024)) {
+            Write-Host "   The file arrived but is empty, which usually means screencap could not" -ForegroundColor DarkGray
+            Write-Host "   write to /sdcard. Try -DeviceDir /data/local/tmp" -ForegroundColor DarkGray
+            Remove-Item $target -Force
+        }
+        Write-Host ""
     }
 }
 

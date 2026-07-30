@@ -29,11 +29,15 @@ It's a rewrite of an idea [Sponge](https://prismtree.com/sponge-gallery-cleaner/
 three things it doesn't have — a filmstrip you can scroll back through to change your mind, a review
 screen before anything is deleted, and video trimming.
 
+<!-- SCREENSHOTS: uncomment once tools/screenshots.ps1 has been run.
 <div align="center">
 <img src="docs/screenshots/months.png" width="30%" alt="Month grid">
 <img src="docs/screenshots/sweep.png" width="30%" alt="Sweeping a month">
 <img src="docs/screenshots/summary.png" width="30%" alt="Delete review">
 </div>
+-->
+
+> **Screenshots coming soon** — being captured on a clean device with demo images.
 
 ## What it does
 
@@ -55,11 +59,13 @@ own recycle bin, recoverable for 30 days, not a hard delete.
 without breaking your rhythm: drag two handles over a strip of frames, confirm, and the export runs
 in the background while you carry on. You can also save any single frame as a photo.
 
+<!-- SCREENSHOTS: uncomment once tools/screenshots.ps1 has been run.
 <div align="center">
 <img src="docs/screenshots/video.png" width="30%" alt="Video card">
 <img src="docs/screenshots/trim.png" width="30%" alt="Trim editor">
 <img src="docs/screenshots/swipe.png" width="30%" alt="Mid-swipe">
 </div>
+-->
 
 **Photos only, videos only.** Filter the whole app to one media type when that's the job.
 
