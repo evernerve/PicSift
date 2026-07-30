@@ -6,7 +6,9 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,6 +52,7 @@ import com.raef.picsift.domain.TrimRange
 import com.raef.picsift.domain.model.MediaItem
 import kotlinx.coroutines.delay
 import java.util.Locale
+import kotlin.math.abs
 
 /** What the trim sheet hands back when the user confirms. */
 data class TrimConfirmation(val item: MediaItem, val range: TrimRange, val replaceOriginal: Boolean)
@@ -76,6 +80,8 @@ fun TrimSheet(
     val duration = item.durationMs ?: 0L
     var range by remember(item.id) { mutableStateOf(TrimRange.full(duration)) }
     var dragging by remember(item.id) { mutableStateOf(false) }
+    /** Which handle is under the finger, for the floating timestamp. Null when not dragging. */
+    var activeHandle by remember(item.id) { mutableStateOf<Boolean?>(null) }
     var replaceOriginal by remember { mutableStateOf(true) }
 
     /**
@@ -134,26 +140,24 @@ fun TrimSheet(
             Scrubber(
                 strip = strip,
                 range = range,
-                // movingStart comes from the callback rather than being inferred by comparing the
-                // new range against the old one: `range` is reassigned on the line above, so any
-                // such comparison would read the value it was just given.
-                onRangeChange = { newRange, movingStart, isDragging ->
-                    range = newRange
+                activeHandleStart = activeHandle,
+                onScrub = { fraction, movingStart, isDragging ->
+                    val atMs = (fraction.coerceIn(0f, 1f) * duration).toLong()
+                    val next = if (movingStart) {
+                        TrimRange.of(atMs, range.endMs, duration, movingStart = true)
+                    } else {
+                        TrimRange.of(range.startMs, atMs, duration, movingStart = false)
+                    }
+                    range = next
                     dragging = isDragging
+                    activeHandle = if (isDragging) movingStart else null
                     if (isDragging) {
-                        // Live seek: dragging a handle shows the exact frame it lands on, so you can
-                        // see where the dead air ends instead of scrubbing blind.
+                        // Live seek: the handle you are holding shows the exact frame it has landed
+                        // on, so you can see where the dead air ends instead of scrubbing blind.
                         player.pause()
-                        player.seekTo(if (movingStart) newRange.startMs else newRange.endMs)
+                        player.seekTo(if (movingStart) next.startMs else next.endMs)
                     }
                 },
-            )
-
-            Spacer(Modifier.height(Spacing.sm))
-            NudgeRow(
-                range = range,
-                onRangeChange = { range = it },
-                onSeek = { player.seekTo(it) },
             )
 
             Spacer(Modifier.height(Spacing.sm))
@@ -238,15 +242,22 @@ fun TrimSheet(
 private fun Scrubber(
     strip: List<Bitmap>,
     range: TrimRange,
-    onRangeChange: (range: TrimRange, movingStart: Boolean, isDragging: Boolean) -> Unit,
+    activeHandleStart: Boolean?,
+    onScrub: (fraction: Float, movingStart: Boolean, isDragging: Boolean) -> Unit,
 ) {
     var widthPx by remember { mutableFloatStateOf(1f) }
     val density = LocalDensity.current
-    val handleWidth = 14.dp
+    val handleWidth = 16.dp
     val handleWidthPx = with(density) { handleWidth.toPx() }
 
-    fun msAt(fraction: Float): Long =
-        (fraction.coerceIn(0f, 1f) * range.durationMs).toLong()
+    // Read through rememberUpdatedState inside the gesture. This is the whole reason the handles
+    // did not move before: a pointerInput keyed on a constant is set up exactly once and captures
+    // whatever its lambdas closed over at that moment. Every drag was therefore computed against
+    // the range as it stood on first composition, so the handle recomputed the same position and
+    // appeared welded to the ends.
+    val currentRange by rememberUpdatedState(range)
+    val currentScrub by rememberUpdatedState(onScrub)
+    val currentWidth by rememberUpdatedState(widthPx)
 
     Box(
         Modifier
@@ -254,7 +265,31 @@ private fun Scrubber(
             .height(56.dp)
             .clip(RoundedCornerShape(8.dp))
             .background(PicSiftColors.SurfaceHigh)
-            .onSizeChanged { widthPx = it.width.toFloat().coerceAtLeast(1f) },
+            .onSizeChanged { widthPx = it.width.toFloat().coerceAtLeast(1f) }
+            // One gesture for the whole strip rather than one per handle. Picking whichever handle
+            // is nearer to the touch turns two 16dp slivers into a full-width target, and tracking
+            // the finger's absolute position instead of accumulating deltas means the handle cannot
+            // drift out of step with where you are actually touching.
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    val width = currentWidth.coerceAtLeast(1f)
+                    val startX = currentRange.startFraction * width
+                    val endX = currentRange.endFraction * width
+                    val movingStart =
+                        abs(down.position.x - startX) <= abs(down.position.x - endX)
+
+                    var lastX = down.position.x
+                    currentScrub(lastX / width, movingStart, true)
+
+                    horizontalDrag(down.id) { change ->
+                        lastX = change.position.x
+                        currentScrub(lastX / width, movingStart, true)
+                    }
+
+                    currentScrub(lastX / width, movingStart, false)
+                }
+            },
     ) {
         if (strip.isEmpty()) {
             // A codec the device cannot decode: degrade to a plain bar rather than an empty hole.
@@ -294,111 +329,68 @@ private fun Scrubber(
             )
         }
 
+        // Handles are now purely visual: the gesture lives on the parent, so these need no
+        // pointer input of their own and cannot fight the parent for events.
         Handle(
             offsetPx = range.startFraction * widthPx,
             width = handleWidth,
-            onDrag = { deltaPx, done ->
-                val newStart = msAt((range.startFraction * widthPx + deltaPx) / widthPx)
-                onRangeChange(
-                    TrimRange.of(newStart, range.endMs, range.durationMs, movingStart = true),
-                    true,
-                    !done,
-                )
-            },
+            active = activeHandleStart == true,
         )
         Handle(
             offsetPx = range.endFraction * widthPx - handleWidthPx,
             width = handleWidth,
-            onDrag = { deltaPx, done ->
-                val newEnd = msAt((range.endFraction * widthPx + deltaPx) / widthPx)
-                onRangeChange(
-                    TrimRange.of(range.startMs, newEnd, range.durationMs, movingStart = false),
-                    false,
-                    !done,
-                )
-            },
+            active = activeHandleStart == false,
         )
+
+        // The precise timestamp of whichever handle is held, floating above it.
+        //
+        // This replaces the fixed 0.1s nudge buttons. On a 300px strip covering a minute, one pixel
+        // is roughly 200 ms, so a bare handle is imprecise -- but the answer is better feedback, not
+        // arbitrary step buttons. With the exact time on screen and the live frame behind it, you can
+        // see precisely where the cut lands and adjust until it reads right.
+        if (activeHandleStart != null) {
+            val fraction = if (activeHandleStart) range.startFraction else range.endFraction
+            val atMs = if (activeHandleStart) range.startMs else range.endMs
+            val labelWidthPx = with(density) { 58.dp.toPx() }
+            val labelX = (fraction * widthPx - labelWidthPx / 2f)
+                .coerceIn(0f, (widthPx - labelWidthPx).coerceAtLeast(0f))
+            Box(
+                Modifier
+                    .offset(x = with(density) { labelX.toDp() })
+                    .padding(top = 2.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(PicSiftColors.Trim)
+                    .padding(horizontal = 5.dp, vertical = 1.dp),
+            ) {
+                Text(
+                    text = formatTime(atMs),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = PicSiftColors.Surface,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
     }
 }
 
 @Composable
-private fun Handle(
-    offsetPx: Float,
-    width: Dp,
-    onDrag: (deltaPx: Float, done: Boolean) -> Unit,
-) {
+private fun Handle(offsetPx: Float, width: Dp, active: Boolean) {
     val density = LocalDensity.current
     Box(
         Modifier
             .offset(x = with(density) { offsetPx.coerceAtLeast(0f).toDp() })
             .width(width)
             .fillMaxHeight()
-            .background(PicSiftColors.Trim)
-            .pointerInput(Unit) {
-                detectHorizontalDragGestures(
-                    onDragEnd = { onDrag(0f, true) },
-                    onDragCancel = { onDrag(0f, true) },
-                ) { _, delta -> onDrag(delta, false) }
-            },
+            .background(if (active) PicSiftColors.Accent else PicSiftColors.Trim),
         contentAlignment = Alignment.Center,
     ) {
+        // A grip mark, so the bar reads as something you grab rather than a divider.
         Box(
             Modifier
                 .width(2.dp)
-                .height(20.dp)
-                .background(PicSiftColors.Surface.copy(alpha = 0.8f)),
+                .height(if (active) 26.dp else 20.dp)
+                .background(PicSiftColors.Surface.copy(alpha = 0.85f)),
         )
-    }
-}
-
-/** Frame-accurate nudges, because a fingertip cannot resolve 100 ms on a 300 px strip. */
-@Composable
-private fun NudgeRow(
-    range: TrimRange,
-    onRangeChange: (TrimRange) -> Unit,
-    onSeek: (Long) -> Unit,
-) {
-    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-        listOf(
-            Triple("start −0.1s", true, -100L),
-            Triple("start +0.1s", true, 100L),
-            Triple("end −0.1s", false, -100L),
-            Triple("end +0.1s", false, 100L),
-        ).forEach { (label, isStart, deltaMs) ->
-            Box(
-                Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(PicSiftColors.SurfaceHigh)
-                    .clickable {
-                        val next = if (isStart) {
-                            TrimRange.of(
-                                range.startMs + deltaMs,
-                                range.endMs,
-                                range.durationMs,
-                                movingStart = true,
-                            )
-                        } else {
-                            TrimRange.of(
-                                range.startMs,
-                                range.endMs + deltaMs,
-                                range.durationMs,
-                                movingStart = false,
-                            )
-                        }
-                        onRangeChange(next)
-                        onSeek(if (isStart) next.startMs else next.endMs)
-                    }
-                    .padding(vertical = Spacing.xs),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = PicSiftColors.OnSurfaceVariant,
-                )
-            }
-        }
     }
 }
 

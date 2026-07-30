@@ -138,6 +138,15 @@ recording — while downloaded videos, which usually carry no rotation flag, loo
 sides: `ORIENTATION` is read and applied for the pre-playback poster, and ExoPlayer's reported
 `VideoSize` (which cannot be wrong about the frame it is emitting) overrides it once known.
 
+**Revision: the trim scrubber has one gesture, not two.** The first implementation gave each handle
+its own `pointerInput` and accumulated drag deltas. It did not work at all: `pointerInput` keyed on a
+constant is set up once and captures whatever its lambdas closed over at that moment, so every drag
+recomputed against the range as it stood on first composition and the handles appeared welded to the
+ends. Replaced with a single gesture on the whole strip that picks whichever handle is nearer the
+touch and tracks the finger's *absolute* position — which also turns two 16dp slivers into a
+full-width target and removes any possibility of delta drift. Mutable state is read through
+`rememberUpdatedState` so the gesture always sees current values.
+
 **Revision: KSP version.** The reference project pairs Kotlin 2.2.20 with KSP `2.2.0-2.0.2`,
 which is an invalid combination — KSP's prefix must match the Kotlin version exactly. Verified
 against the KSP release list and pinned to `2.2.20-2.0.3`.
@@ -323,7 +332,11 @@ You asked me to improve this idea. Here's what I'd change and why.
 
 3. **Live scrub preview.** Dragging a handle seeks the ExoPlayer to that exact frame in real time. Releasing plays the trimmed range on loop, so you confirm what you're actually keeping.
 
-4. **Precision without frustration.** Handles snap to 100 ms. `−0.1s / +0.1s` nudge buttons flank each handle for frame-accurate work. Live readout: `0:04.20 → 0:31.60 · 27.4s · saves ~18 MB`.
+4. **Precision through feedback, not step buttons.** *Revised during Stage 3.* The plan called for
+   `−0.1s / +0.1s` nudge buttons; they were built, then removed — 0.1s is an arbitrary unit, and
+   tapping a button four times is not editing. Instead the handle you are holding carries a floating
+   timestamp reading `0:04.20`, and the frame behind it updates live as you drag, so you can see
+   exactly where the cut lands. Live readout above the strip: `0:04.20 → 0:31.60 · keeps 0:27.40`.
 
 5. **The estimate is honest.** We compute the saving from bitrate × removed duration and show whether the export will be **instant** (edit-list passthrough) or **re-encoded** (with an ETA). Users tolerate slow; they don't tolerate surprise.
 

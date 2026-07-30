@@ -181,6 +181,10 @@ fun SweepScreen(
                     state = state,
                     current = current,
                     player = player,
+                    // The card must not be swipeable while the sheet is open. Deciding the card
+                    // from underneath an editor that is targeting it is incoherent, and it would
+                    // yank the sheet away mid-edit.
+                    swipeEnabled = !trimming,
                     intent = intent,
                     onIntentChange = { intent = it },
                     onDecided = { decision ->
@@ -327,6 +331,7 @@ private fun CardDeck(
     state: SweepState,
     current: MediaItem,
     player: ExoPlayer,
+    swipeEnabled: Boolean,
     intent: SwipeIntent,
     onIntentChange: (SwipeIntent) -> Unit,
     onDecided: (Decision) -> Unit,
@@ -365,7 +370,7 @@ private fun CardDeck(
 
         SwipeCard(
             key = current.id,
-            enabled = true,
+            enabled = swipeEnabled,
             onIntentChange = onIntentChange,
             onDecided = onDecided,
             modifier = Modifier.fillMaxSize(),
