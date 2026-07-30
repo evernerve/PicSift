@@ -26,6 +26,11 @@ signing.properties
 # credentials as Android's default debug keystore and signs nothing anyone trusts.
 !keystore/picsift-debug.jks
 
+# The release key and everything derived from it. The whole directory is excluded rather than
+# individual patterns: a base64 export of a private key is still a private key, and one stray
+# filename that no rule happens to match would publish it forever in the git history.
+/release-secrets/
+
 # --- Generated / build outputs ---
 *.apk
 *.aab

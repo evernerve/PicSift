@@ -1,0 +1,103 @@
+<#
+.SYNOPSIS
+    Captures README screenshots from the connected phone.
+
+.DESCRIPTION
+    Walks you through each screen, waits for you to get the app into the right state, then captures
+    straight into docs/screenshots/ with the exact filenames the README expects. No renaming, no
+    cropping, nothing to edit afterwards.
+
+    Run it with the phone connected and PicSift installed.
+
+.EXAMPLE
+    .\tools\screenshots.ps1
+
+.EXAMPLE
+    .\tools\screenshots.ps1 -Only months,sweep
+    Recapture just those two.
+#>
+
+[CmdletBinding()]
+param(
+    [string[]]$Only
+)
+
+$ErrorActionPreference = 'Stop'
+
+function Find-Adb {
+    $onPath = Get-Command adb -ErrorAction SilentlyContinue
+    if ($onPath) { return $onPath.Source }
+    foreach ($c in @(
+        "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe",
+        "C:\platform-tools\adb.exe",
+        "$env:USERPROFILE\platform-tools\adb.exe"
+    )) { if (Test-Path $c) { return $c } }
+    throw "adb not found. See SETUP.md section 3b."
+}
+
+$adb = Find-Adb
+
+function Invoke-Adb {
+    param([Parameter(ValueFromRemainingArguments = $true)][string[]]$AdbArgs)
+    $ErrorActionPreference = 'Continue'
+    return (& $adb @AdbArgs 2>&1 | Out-String)
+}
+
+if ((Invoke-Adb devices) -notmatch "`tdevice") {
+    throw "No authorised phone detected. Plug it in and accept the USB debugging prompt."
+}
+
+$outDir = Join-Path $PSScriptRoot "..\docs\screenshots"
+New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+$outDir = (Resolve-Path $outDir).Path
+
+# Order matters: it walks the app the way a person actually moves through it, so you are never
+# asked to jump backwards.
+$shots = @(
+    @{ name = 'months';  title = 'Month grid';
+       setup = 'Open PicSift and stay on the home grid. Ideally with a few months part-done, so the progress bars and colours show.' }
+    @{ name = 'sweep';   title = 'Sweeping a month';
+       setup = 'Tap into a month so a photo card is showing with the action buttons.' }
+    @{ name = 'swipe';   title = 'Mid-swipe';
+       setup = 'Drag a card most of the way left or right and HOLD it there. Do not let go until the countdown ends.' }
+    @{ name = 'video';   title = 'Video with trim';
+       setup = 'Get to a video card so the play badge and the scissors button are visible.' }
+    @{ name = 'trim';    title = 'Trim editor';
+       setup = 'Tap the scissors and drag the handles in a bit, so the selection and timestamp show.' }
+    @{ name = 'summary'; title = 'Delete review';
+       setup = 'Finish a month (or open a completed one) to reach the review screen with items marked.' }
+)
+
+if ($Only) { $shots = $shots | Where-Object { $Only -contains $_.name } }
+if (-not $shots) { throw "Nothing matched -Only. Valid names: months, sweep, swipe, video, trim, summary." }
+
+Write-Host "`nCapturing $($shots.Count) screenshot(s) into docs\screenshots\`n" -ForegroundColor Cyan
+
+foreach ($shot in $shots) {
+    Write-Host "── $($shot.title)" -ForegroundColor Yellow
+    Write-Host "   $($shot.setup)"
+    Read-Host "   Press Enter when the screen is ready"
+
+    # A short countdown so you can settle a held gesture before the shutter.
+    foreach ($n in 3..1) {
+        Write-Host "   $n..." -NoNewline
+        Start-Sleep -Seconds 1
+        Write-Host "`r" -NoNewline
+    }
+
+    $device = "/sdcard/picsift-shot.png"
+    Invoke-Adb shell screencap -p $device | Out-Null
+    $target = Join-Path $outDir "$($shot.name).png"
+    Invoke-Adb pull $device $target | Out-Null
+    Invoke-Adb shell rm $device | Out-Null
+
+    if (Test-Path $target) {
+        $kb = [math]::Round((Get-Item $target).Length / 1KB)
+        Write-Host "   Saved $($shot.name).png ($kb KB)`n" -ForegroundColor Green
+    } else {
+        Write-Host "   Capture failed for $($shot.name)`n" -ForegroundColor Red
+    }
+}
+
+Write-Host "Done. The README already points at these filenames, so nothing else to change." -ForegroundColor Cyan
+Write-Host "Commit them with:  git add docs/screenshots && git commit -m `"docs: screenshots`"`n"

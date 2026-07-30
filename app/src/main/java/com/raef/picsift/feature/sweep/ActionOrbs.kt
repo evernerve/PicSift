@@ -84,6 +84,9 @@ fun ActionOrbs(
             filled = false,
             active = false,
             enabled = enabled && canUndo,
+            // Undo's tint is grey, and grey at 14% over a photo is no circle at all. A solid neutral
+            // disc gives it the same physical presence as its saturated neighbours.
+            neutral = true,
             onClick = onUndo,
         )
 
@@ -144,6 +147,7 @@ private fun Orb(
     active: Boolean,
     enabled: Boolean,
     onClick: () -> Unit,
+    neutral: Boolean = false,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -178,8 +182,18 @@ private fun Orb(
             .clip(CircleShape)
             // A translucent scrim under the tint, so the circle stays legible over a bright photo.
             .background(PicSiftColors.Surface.copy(alpha = 0.55f))
-            .background(color.copy(alpha = fillAlpha))
-            .border(1.5.dp, color.copy(alpha = if (active) 1f else 0.5f), CircleShape)
+            .background(
+                if (neutral) PicSiftColors.SurfaceHigh else color.copy(alpha = fillAlpha)
+            )
+            .border(
+                1.5.dp,
+                if (neutral) {
+                    PicSiftColors.Outline
+                } else {
+                    color.copy(alpha = if (active) 1f else 0.5f)
+                },
+                CircleShape,
+            )
             .alpha(if (enabled) 1f else 0.3f)
             .then(
                 if (enabled) {

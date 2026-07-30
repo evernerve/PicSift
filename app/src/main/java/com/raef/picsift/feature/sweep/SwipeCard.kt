@@ -19,6 +19,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -50,8 +51,19 @@ object SwipeTuning {
      * Pixels/second past which a release commits regardless of distance. A fast flick should work
      * even when it is short — that is how anyone who has done this for five minutes actually
      * swipes, and demanding full travel every time is what makes these interfaces feel like work.
+     *
+     * Lowered from 1000 once velocity was being measured correctly: 1000 px/s is a deliberate
+     * throw, and the point of this threshold is to catch the quick, casual flick.
      */
-    const val FLING_VELOCITY = 1_000f
+    const val FLING_VELOCITY = 620f
+
+    /**
+     * Minimum travel before a flick counts, in pixels.
+     *
+     * Without a floor, a fast tap with a pixel of jitter reads as a high-velocity swipe and discards
+     * a photo the user never meant to touch. Small enough that a genuine flick always clears it.
+     */
+    const val MIN_FLING_DISTANCE = 24f
 
     /** Maximum tilt in degrees at full travel. Beyond roughly 14 it stops reading as a photo. */
     const val MAX_ROTATION = 12f
@@ -146,9 +158,17 @@ fun SwipeCard(
                                 pastThreshold = false
                             },
                             onDrag = { change, drag ->
-                                velocity.addPosition(change.uptimeMillis, change.position)
+                                // Accumulated displacement, NOT change.position.
+                                //
+                                // This is why fast flicks did not register. The card is translated
+                                // by a graphicsLayer to follow the finger, and pointer coordinates
+                                // are reported relative to that moving node — so in the card's own
+                                // frame the finger barely moves, and the tracker measured a velocity
+                                // near zero no matter how hard you flicked. Feeding it the running
+                                // screen-space displacement measures what the finger actually did.
                                 dragX += drag.x
                                 dragY += drag.y
+                                velocity.addPosition(change.uptimeMillis, Offset(dragX, dragY))
                                 scope.launch {
                                     offsetX.snapTo(dragX)
                                     offsetY.snapTo(dragY)
@@ -177,12 +197,17 @@ fun SwipeCard(
                             onDragEnd = {
                                 val v = velocity.calculateVelocity()
                                 val intent = intentFor(dragX, dragY)
-                                val flung = when (intent.decision) {
-                                    Decision.SKIP -> v.y < -SwipeTuning.FLING_VELOCITY
-                                    Decision.KEEP -> v.x > SwipeTuning.FLING_VELOCITY
-                                    Decision.DELETE -> v.x < -SwipeTuning.FLING_VELOCITY
-                                    null -> false
+                                val travelled = when (intent.decision) {
+                                    Decision.SKIP -> abs(dragY)
+                                    else -> abs(dragX)
                                 }
+                                val flung = travelled >= SwipeTuning.MIN_FLING_DISTANCE &&
+                                    when (intent.decision) {
+                                        Decision.SKIP -> v.y < -SwipeTuning.FLING_VELOCITY
+                                        Decision.KEEP -> v.x > SwipeTuning.FLING_VELOCITY
+                                        Decision.DELETE -> v.x < -SwipeTuning.FLING_VELOCITY
+                                        null -> false
+                                    }
                                 val decision = intent.decision
                                 if (decision != null && (intent.fraction >= 1f || flung)) {
                                     scope.launch {

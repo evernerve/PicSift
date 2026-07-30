@@ -35,6 +35,19 @@ android {
             keyAlias = "androiddebugkey"
             keyPassword = "android"
         }
+
+        // Release signing is configured only when the key is actually present, which on CI means
+        // when the secrets are set. Declaring it unconditionally would break every local or forked
+        // build with "keystore not found" -- and a fork must stay buildable without your private key.
+        val releaseStore = rootProject.file("release-secrets/picsift-release.jks")
+        if (releaseStore.exists()) {
+            create("release") {
+                storeFile = releaseStore
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("KEY_ALIAS") ?: "picsift"
+                keyPassword = System.getenv("KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
@@ -44,9 +57,17 @@ android {
             signingConfig = signingConfigs.getByName("debug")
         }
         release {
-            // Release signing arrives in Stage 4. Until then CI ships debug APKs,
-            // which install on a phone perfectly well.
-            isMinifyEnabled = false
+            // R8 shrinks and obfuscates. Kept on because the release APK is what people download,
+            // and an unshrunk Compose app is meaningfully larger for no benefit.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
+            // Falls back to unsigned when the key is absent, so `assembleRelease` still succeeds in
+            // a fork or a clean clone. CI signs it because the workflow writes the key first.
+            signingConfig = signingConfigs.findByName("release")
         }
     }
 

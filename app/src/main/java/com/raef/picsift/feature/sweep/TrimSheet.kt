@@ -1,10 +1,10 @@
 package com.raef.picsift.feature.sweep
 
 import android.graphics.Bitmap
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -34,7 +34,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -46,6 +45,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.media3.exoplayer.ExoPlayer
+import com.raef.picsift.core.designsystem.Motion
 import com.raef.picsift.core.designsystem.PicSiftColors
 import com.raef.picsift.core.designsystem.Spacing
 import com.raef.picsift.domain.TrimRange
@@ -403,25 +403,45 @@ private fun SheetButton(
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
-    val scale by animateFloatAsState(
-        targetValue = if (enabled) 1f else 0.98f,
-        animationSpec = spring(dampingRatio = 0.7f, stiffness = 400f),
-        label = "sheetButton",
+    // Explicit colours rather than a blanket alpha.
+    //
+    // The previous version drove opacity from an animating scale value, which made the enabled state
+    // depend on an animation having settled. Disabled-ness is a colour, not a transparency: a solid
+    // fill is unambiguously visible the instant it becomes available, with nothing to wait on.
+    val background by animateColorAsState(
+        targetValue = when {
+            !enabled -> PicSiftColors.SurfaceHigh
+            filled -> color
+            else -> PicSiftColors.SurfaceHigh
+        },
+        animationSpec = Motion.quick(),
+        label = "sheetButtonBg",
     )
+    val foreground by animateColorAsState(
+        targetValue = when {
+            !enabled -> PicSiftColors.OnSurfaceVariant
+            filled -> PicSiftColors.Surface
+            else -> color
+        },
+        animationSpec = Motion.quick(),
+        label = "sheetButtonFg",
+    )
+
     Box(
         modifier
-            .height(46.dp)
+            .height(48.dp)
             .clip(RoundedCornerShape(12.dp))
-            .background(if (filled) color else PicSiftColors.SurfaceHigh)
-            .alpha(if (enabled) scale else 0.4f)
+            .background(background)
+            // An outline as well as a fill, so the button has an edge even against a dark sheet.
+            .border(1.dp, if (enabled) foreground.copy(alpha = 0.35f) else PicSiftColors.Outline, RoundedCornerShape(12.dp))
             .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = if (filled) PicSiftColors.Surface else color,
-            fontWeight = FontWeight.SemiBold,
+            color = foreground,
+            fontWeight = FontWeight.Bold,
         )
     }
 }

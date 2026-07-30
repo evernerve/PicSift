@@ -86,7 +86,7 @@ Name it `picsift_a13`.
 With the phone connected over USB, one command does everything:
 
 ```powershell
-cd "C:\Users\raefl\Projects\Claude\Gallery-Cleaner"
+cd path\to\picsift
 .\tools\install.ps1
 ```
 
@@ -166,7 +166,7 @@ called **SDK platform-tools**.
 cd C:\platform-tools
 
 .\adb.exe devices          # should list your phone as "device"
-.\adb.exe install -r "C:\Users\raefl\Downloads\picsift-1-abc1234.apk"
+.\adb.exe install -r "$env:USERPROFILE\Downloads\picsift-1-abc1234.apk"
 ```
 
 The leading `.\` matters in PowerShell — it means "the adb.exe in this folder". Without it
@@ -224,10 +224,7 @@ created in the browser and connected from the terminal.
 4. Then, in PowerShell:
 
 ```powershell
-cd "C:\Users\raefl\Projects\Claude\Gallery-Cleaner"
-
-git config user.name  "Raef"
-git config user.email "raeflarbi55@gmail.com"
+cd path\to\picsift
 
 git add .
 git commit -m "chore: project plan, branding, and PicSift launcher icon"
