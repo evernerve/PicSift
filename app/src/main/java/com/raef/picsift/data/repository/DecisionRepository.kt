@@ -60,11 +60,20 @@ class DecisionRepository(private val dao: DecisionDao) {
         )
     }
 
-    /** Removes a decision outright, which is what "undo" means -- the item becomes unseen again. */
-    suspend fun clear(mediaId: Long) = dao.delete(mediaId)
+    /** Ids awaiting deletion in this month, live. */
+    fun pendingDeletionIds(month: YearMonth?): Flow<Set<Long>> =
+        dao.pendingDeletionsFlow(monthKey(month)).map { rows -> rows.map { it.mediaId }.toSet() }
 
-    suspend fun decisionsFor(month: YearMonth?): Map<Long, Decision> =
-        dao.forMonth(monthKey(month)).toDecisionMap()
+    /** Flips a pending deletion back to a keep -- the "rescue" action on the summary screen. */
+    suspend fun rescue(item: MediaItem, month: YearMonth?) =
+        record(item, month, Decision.KEEP)
+
+    suspend fun markCommitted(mediaIds: Collection<Long>) {
+        if (mediaIds.isEmpty()) return
+        // Chunked below SQLite's bound-variable limit; a month can hold more pending deletions
+        // than a single IN clause will accept.
+        mediaIds.chunked(500).forEach { dao.markCommitted(it) }
+    }
 
     /**
      * An unrecognised decision string degrades to SKIP rather than throwing. The column is

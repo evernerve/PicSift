@@ -61,6 +61,7 @@ fun SweepScreen(
     onDecide: (MediaItem, Decision) -> Unit,
     onUndo: () -> Unit,
     onFocus: (MediaItem) -> Unit,
+    onReview: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -93,8 +94,6 @@ fun SweepScreen(
                     color = PicSiftColors.OnSurfaceVariant,
                 )
 
-                // The real review-and-commit summary is the next build. Until then this states
-                // plainly what was decided, rather than navigating somewhere that doesn't exist.
                 current == null -> Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
@@ -111,9 +110,38 @@ fun SweepScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         color = PicSiftColors.OnSurfaceVariant,
                     )
-                    Spacer(Modifier.height(Spacing.xs))
+                    Spacer(Modifier.height(Spacing.lg))
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(
+                                if (state.markedForDeletion.isEmpty()) {
+                                    PicSiftColors.SurfaceContainer
+                                } else {
+                                    PicSiftColors.Delete
+                                }
+                            )
+                            .clickable(onClick = if (state.markedForDeletion.isEmpty()) onClose else onReview)
+                            .padding(horizontal = Spacing.lg, vertical = Spacing.md),
+                    ) {
+                        Text(
+                            text = if (state.markedForDeletion.isEmpty()) {
+                                "Back to months"
+                            } else {
+                                "Review what gets deleted"
+                            },
+                            style = MaterialTheme.typography.titleMedium,
+                            color = if (state.markedForDeletion.isEmpty()) {
+                                PicSiftColors.OnSurface
+                            } else {
+                                PicSiftColors.Surface
+                            },
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                    Spacer(Modifier.height(Spacing.sm))
                     Text(
-                        text = "Nothing has been deleted. The review-and-commit step is next.",
+                        text = "Nothing has been deleted yet.",
                         style = MaterialTheme.typography.labelSmall,
                         color = PicSiftColors.OnSurfaceVariant,
                     )
@@ -237,7 +265,10 @@ private fun CardDeck(
     onIntentChange: (SwipeIntent) -> Unit,
     onDecided: (Decision) -> Unit,
 ) {
-    val behind = state.upcoming(2)
+    // Three deep rather than two. The third barely peeks out from the stack, but rendering it
+    // means Coil has already decoded it by the time it reaches the top, so promotion is a memory
+    // cache hit instead of a fresh decode -- part of the stall between cards.
+    val behind = state.upcoming(3)
 
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         // Drawn back to front. Each card behind is smaller and lower, so the stack reads as depth
@@ -255,7 +286,10 @@ private fun CardDeck(
                     }
                     .clip(RoundedCornerShape(22.dp))
                     .background(PicSiftColors.SurfaceContainer)
-                    .alpha(0.6f),
+                    // Only lightly dimmed. At 0.6 the next card read as "greyed out and not
+                    // ready", which combined with the exit delay made the app feel unresponsive.
+                    // The scale and offset already convey depth; the alpha was doing harm.
+                    .alpha(if (depth == 1) 0.88f else 0.5f),
             ) {
                 MediaCardContent(item = item, showMeta = false)
             }

@@ -51,14 +51,8 @@ interface DecisionDao {
     @Upsert
     suspend fun upsert(decision: DecisionEntity)
 
-    @Upsert
-    suspend fun upsertAll(decisions: List<DecisionEntity>)
-
     @Query("DELETE FROM decisions WHERE mediaId = :mediaId")
     suspend fun delete(mediaId: Long)
-
-    @Query("SELECT * FROM decisions WHERE yearMonth = :yearMonth")
-    suspend fun forMonth(yearMonth: String): List<DecisionEntity>
 
     @Query("SELECT * FROM decisions WHERE yearMonth = :yearMonth")
     fun forMonthFlow(yearMonth: String): Flow<List<DecisionEntity>>
@@ -79,9 +73,6 @@ interface DecisionDao {
         """
     )
     suspend fun mostRecentUncommitted(yearMonth: String): DecisionEntity?
-
-    @Query("SELECT * FROM decisions WHERE mediaId = :mediaId LIMIT 1")
-    suspend fun byId(mediaId: Long): DecisionEntity?
 
     /**
      * A SKIP deliberately does not count toward `decided`. Skipping defers a judgement rather
@@ -105,8 +96,24 @@ interface DecisionDao {
     )
     fun progressByMonth(): Flow<List<MonthProgressRow>>
 
-    @Query("SELECT COUNT(*) FROM decisions")
-    fun totalDecisions(): Flow<Int>
+    @Query(
+        """
+        SELECT * FROM decisions
+        WHERE yearMonth = :yearMonth AND decision = 'DELETE' AND committed = 0
+        """
+    )
+    fun pendingDeletionsFlow(yearMonth: String): Flow<List<DecisionEntity>>
+
+    /**
+     * Marks items as handed to the system trash.
+     *
+     * Only the ids the system actually trashed are passed in. The user can deselect individual
+     * items inside the OS confirmation dialog, so the set we asked about and the set that was
+     * removed are not necessarily the same, and assuming otherwise would leave the ledger
+     * claiming files were deleted while they sit in the gallery.
+     */
+    @Query("UPDATE decisions SET committed = 1 WHERE mediaId IN (:mediaIds)")
+    suspend fun markCommitted(mediaIds: List<Long>)
 }
 
 @Database(

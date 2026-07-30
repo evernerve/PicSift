@@ -2,7 +2,9 @@ package com.raef.picsift.feature.sweep
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
@@ -216,8 +218,15 @@ private suspend fun settleBack(
 /**
  * Throws the card off screen in the direction of the decision.
  *
- * Travel is 1.6x the card dimension so it clears the edge on a wide display before the next card
- * is revealed, and the motion stays short enough that it never gates the following swipe.
+ * A tween, not a spring — deliberately, and against the general rule that this app prefers
+ * springs. Springs are the right tool for interruptible, gesture-driven motion where the velocity
+ * has to be continuous with the finger. An exit is neither: the distance is known and nothing can
+ * interrupt it. A spring's settling tail added a few hundred milliseconds during which the caller
+ * was still awaiting completion and the next card had not yet become interactive. A fixed 150 ms
+ * to just past the edge is faster and, more importantly, predictable.
+ *
+ * Travel is 1.12x the card dimension: far enough to clear the edge, no further, because every
+ * pixel beyond that is time the user spends waiting for a card they can no longer see.
  */
 private suspend fun flyOut(
     x: Animatable<Float, AnimationVector1D>,
@@ -226,10 +235,10 @@ private suspend fun flyOut(
     width: Float,
     height: Float,
 ) {
-    val spec = spring<Float>(dampingRatio = 0.9f, stiffness = 400f)
+    val spec = tween<Float>(durationMillis = 150, easing = FastOutLinearInEasing)
     when (decision) {
-        Decision.KEEP -> x.animateTo(width * 1.6f, spec)
-        Decision.DELETE -> x.animateTo(-width * 1.6f, spec)
-        Decision.SKIP -> y.animateTo(-height * 1.6f, spec)
+        Decision.KEEP -> x.animateTo(width * 1.12f, spec)
+        Decision.DELETE -> x.animateTo(-width * 1.12f, spec)
+        Decision.SKIP -> y.animateTo(-height * 1.12f, spec)
     }
 }

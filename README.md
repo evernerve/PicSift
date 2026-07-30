@@ -33,7 +33,7 @@ architecture, stack rationale, screen specs, and staged delivery schedule, and
 | 1a | Gradle + CI scaffold · permissions · MediaStore scan · month bucketing + tests | ✅ Done |
 | 1b | Room decision ledger · Coil thumbnails · month grid home screen | ✅ Done |
 | 1c | Card deck · filmstrip · gestures · skip pile · undo | ✅ Done |
-| 1d | Month summary · batch trash · resume polish | ⏳ Next |
+| 1d | Month summary · rescue · batch trash via system recycle bin | ✅ Done |
 | 2 | Video items · inline preview playback | ⬜ |
 | 3 | Trim sheet · background export · frame grab | ⬜ |
 | 4 | Motion polish · stats · onboarding · release signing | ⬜ |

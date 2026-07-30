@@ -1,11 +1,12 @@
 package com.raef.picsift
 
 import android.os.Bundle
-import androidx.activity.compose.BackHandler
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -28,6 +29,8 @@ import com.raef.picsift.core.permission.MediaAccess
 import com.raef.picsift.core.permission.MediaPermissions
 import com.raef.picsift.feature.months.MonthsScreen
 import com.raef.picsift.feature.months.MonthsViewModel
+import com.raef.picsift.feature.summary.SummaryScreen
+import com.raef.picsift.feature.summary.SummaryViewModel
 import com.raef.picsift.feature.sweep.SweepScreen
 import com.raef.picsift.feature.sweep.SweepViewModel
 import java.time.YearMonth
@@ -43,13 +46,16 @@ class MainActivity : ComponentActivity() {
 }
 
 /**
- * Two destinations, so navigation is a saved string rather than Navigation Compose.
+ * Three destinations, so navigation is a saved string rather than Navigation Compose.
  *
- * The whole library would buy route parsing, deep links and a back stack we do not need for a
- * grid and a sweep screen. `null` here means "the month grid"; a month key means "sweeping that
- * month". Stored via rememberSaveable so a rotation or process death returns to the same place.
+ * The library would buy route parsing, deep links, animated transitions and a back stack that this
+ * app does not have a use for. A saved string plus a BackHandler is the whole requirement. Encoded
+ * as `""`, `"sweep:<monthKey>"` or `"summary:<monthKey>"`, and stored via rememberSaveable so a
+ * rotation or process death returns to the same screen.
  */
 private const val MONTHS_ROUTE = ""
+private const val SWEEP_PREFIX = "sweep:"
+private const val SUMMARY_PREFIX = "summary:"
 
 @Composable
 private fun PicSiftRoot() {
@@ -89,45 +95,145 @@ private fun PicSiftRoot() {
         if (access != MediaAccess.Denied) monthsVm.load()
     }
 
-    if (route == MONTHS_ROUTE || access != MediaAccess.Full) {
+    if (access != MediaAccess.Full) {
         MonthsScreen(
             access = access,
             state = monthsState,
             onRequestPermission = { permissionLauncher.launch(MediaPermissions.required()) },
             onToggleCompleted = monthsVm::toggleShowCompleted,
             onRefresh = { monthsVm.load(forceRefresh = true) },
-            onOpenMonth = { card -> route = card.key },
+            onOpenMonth = {},
             modifier = insets,
         )
         return
     }
 
-    val month: YearMonth? = remember(route) { parseMonthKey(route) }
+    when {
+        route.startsWith(SWEEP_PREFIX) -> {
+            val key = route.removePrefix(SWEEP_PREFIX)
+            SweepRoute(
+                monthKey = key,
+                container = container,
+                modifier = insets,
+                onReview = { route = SUMMARY_PREFIX + key },
+                onClose = { route = MONTHS_ROUTE },
+            )
+        }
 
-    // Keyed on the route so switching months builds a fresh view model rather than reusing one
+        route.startsWith(SUMMARY_PREFIX) -> {
+            val key = route.removePrefix(SUMMARY_PREFIX)
+            SummaryRoute(
+                monthKey = key,
+                container = container,
+                modifier = insets,
+                onClose = {
+                    // Returning from the summary must refresh the grid: items may have gone to the
+                    // trash, so the counts and sizes behind us are stale.
+                    monthsVm.load(forceRefresh = true)
+                    route = MONTHS_ROUTE
+                },
+            )
+        }
+
+        else -> MonthsScreen(
+            access = access,
+            state = monthsState,
+            onRequestPermission = { permissionLauncher.launch(MediaPermissions.required()) },
+            onToggleCompleted = monthsVm::toggleShowCompleted,
+            onRefresh = { monthsVm.load(forceRefresh = true) },
+            onOpenMonth = { card ->
+                // A month that is finished but still holding condemned items opens straight into
+                // the review screen -- re-sweeping a completed month is not what that tap means.
+                route = if (card.isComplete && card.pendingDelete > 0) {
+                    SUMMARY_PREFIX + card.key
+                } else {
+                    SWEEP_PREFIX + card.key
+                }
+            },
+            modifier = insets,
+        )
+    }
+}
+
+@Composable
+private fun SweepRoute(
+    monthKey: String,
+    container: AppContainer,
+    modifier: Modifier,
+    onReview: () -> Unit,
+    onClose: () -> Unit,
+) {
+    val month = remember(monthKey) { parseMonthKey(monthKey) }
+
+    // Keyed on the month so switching months builds a fresh view model rather than reusing one
     // still holding the previous month's items.
-    val sweepVm: SweepViewModel = viewModel(
-        key = "sweep-$route",
+    val vm: SweepViewModel = viewModel(
+        key = "sweep-$monthKey",
         factory = SweepViewModel.Factory(month, container),
     )
-    val sweepState by sweepVm.state.collectAsState()
+    val state by vm.state.collectAsState()
 
-    BackHandler { route = MONTHS_ROUTE }
+    BackHandler(onBack = onClose)
 
     SweepScreen(
         month = month,
-        state = sweepState,
-        onDecide = sweepVm::decide,
-        onUndo = sweepVm::undo,
-        onFocus = sweepVm::focus,
-        onClose = { route = MONTHS_ROUTE },
-        modifier = insets,
+        state = state,
+        onDecide = vm::decide,
+        onUndo = vm::undo,
+        onFocus = vm::focus,
+        onReview = onReview,
+        onClose = onClose,
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun SummaryRoute(
+    monthKey: String,
+    container: AppContainer,
+    modifier: Modifier,
+    onClose: () -> Unit,
+) {
+    val month = remember(monthKey) { parseMonthKey(monthKey) }
+    val vm: SummaryViewModel = viewModel(
+        key = "summary-$monthKey",
+        factory = SummaryViewModel.Factory(month, container),
+    )
+    val state by vm.state.collectAsState()
+    val pendingIntent by vm.pendingIntent.collectAsState()
+
+    // The trash confirmation is a system dialog reached through an IntentSender rather than a
+    // normal Activity. The result code is not consulted: a cancelled dialog can still have trashed
+    // part of a batch, so the view model asks MediaStore what actually happened instead.
+    val trashLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult(),
+    ) {
+        vm.onBatchResult()
+    }
+
+    // A large month is split across several confirmations; each one appears here in turn.
+    LaunchedEffect(pendingIntent) {
+        pendingIntent?.let { intent ->
+            trashLauncher.launch(IntentSenderRequest.Builder(intent).build())
+            vm.onIntentLaunched()
+        }
+    }
+
+    BackHandler(onBack = onClose)
+
+    SummaryScreen(
+        month = month,
+        state = state,
+        onRescue = vm::rescue,
+        onCommit = vm::beginCommit,
+        onClose = onClose,
+        modifier = modifier,
     )
 }
 
 /**
- * Route key back to a month. "undated" and anything unparseable both mean the undated bucket --
- * a corrupted saved route should land somewhere valid rather than crash on restore.
+ * Route key back to a month. "undated" and anything unparseable both mean the undated bucket -- a
+ * corrupted saved route should land somewhere valid rather than crash on restore.
  */
 private fun parseMonthKey(key: String): YearMonth? =
     runCatching { YearMonth.parse(key) }.getOrNull()
