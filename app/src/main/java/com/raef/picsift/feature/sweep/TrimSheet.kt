@@ -129,8 +129,19 @@ fun TrimSheet(
      */
     LaunchedEffect(range.startMs, range.endMs, dragging, playing, item.id) {
         if (dragging || !playing) return@LaunchedEffect
-        player.seekTo(range.startMs)
+
+        // Jump to the start of the selection only when the playhead is outside it.
+        //
+        // This effect restarts whenever `playing` flips, so an unconditional seek here meant every
+        // press of play rewound to the beginning of the range — resume became restart. Seeking only
+        // when the position is genuinely out of bounds covers the cases that need it (the range
+        // moved under the playhead, or a new clip loaded) and leaves an ordinary resume alone.
+        val position = player.currentPosition
+        if (position < range.startMs || position >= range.endMs) {
+            player.seekTo(range.startMs)
+        }
         player.play()
+
         while (true) {
             delay(100)
             if (player.currentPosition >= range.endMs) player.seekTo(range.startMs)
