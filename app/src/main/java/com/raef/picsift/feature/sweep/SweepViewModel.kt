@@ -13,6 +13,7 @@ import com.raef.picsift.domain.SweepState
 import com.raef.picsift.domain.model.Decision
 import com.raef.picsift.domain.model.EditKind
 import com.raef.picsift.domain.model.MediaItem
+import com.raef.picsift.domain.model.MediaType
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -42,6 +43,37 @@ class SweepViewModel(
     private var noticeJob: Job? = null
 
     private var stripJob: Job? = null
+
+    /**
+     * Photos gathered for a collage, in the order they were added.
+     *
+     * Session state rather than a database table: a collage is assembled and finished in one sitting,
+     * and persisting a half-built one would mean deciding what a stale selection from three days ago
+     * should do when its photos have since been deleted. It also stays consecutive by construction,
+     * because the only way in is the button on the current card.
+     */
+    private val _collage = MutableStateFlow<List<MediaItem>>(emptyList())
+    val collage: StateFlow<List<MediaItem>> = _collage
+
+    /** Videos cannot go in a collage, and a photo cannot be added twice. */
+    fun addToCollage(item: MediaItem) {
+        if (item.type != MediaType.IMAGE) return
+        if (_collage.value.any { it.id == item.id }) return
+        _collage.value = _collage.value + item
+        showNotice("Added to collage (${_collage.value.size})")
+    }
+
+    fun removeFromCollage(id: Long) {
+        _collage.value = _collage.value.filterNot { it.id == id }
+    }
+
+    fun clearCollage() {
+        _collage.value = emptyList()
+    }
+
+    fun noticeCollageQueued(count: Int) {
+        showNotice("Building a collage from $count photos — it'll appear in your gallery shortly")
+    }
 
     /** Number of frames behind the scrubber. Twelve reads clearly at phone width. */
     private val stripFrameCount = 12
@@ -171,6 +203,9 @@ class SweepViewModel(
             // which decision was last. Only then is the override cleared.
             val reverted = decisions.undoLast(month) ?: return@launch
             optimistic.value = optimistic.value + (reverted to null)
+            // Undo pulls the card out of a pending collage as well. Leaving it in would mean a photo
+            // you had just taken back still silently ending up in the finished image.
+            removeFromCollage(reverted)
             // Focus follows the undo: the reverted card returns to the top of the deck, so the
             // user sees the thing they just took back rather than landing somewhere unrelated.
             focusedId.value = reverted

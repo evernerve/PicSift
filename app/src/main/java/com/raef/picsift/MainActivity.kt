@@ -37,6 +37,7 @@ import com.raef.picsift.core.permission.MediaAccess
 import com.raef.picsift.core.permission.MediaPermissions
 import com.raef.picsift.data.MediaScanner
 import com.raef.picsift.data.repository.DecisionRepository
+import com.raef.picsift.domain.VideoExportPlan
 import com.raef.picsift.domain.model.Decision
 import com.raef.picsift.domain.model.EditKind
 import com.raef.picsift.feature.months.MonthCard
@@ -48,6 +49,7 @@ import com.raef.picsift.feature.summary.SummaryScreen
 import com.raef.picsift.feature.summary.SummaryViewModel
 import com.raef.picsift.feature.sweep.SweepScreen
 import com.raef.picsift.feature.sweep.SweepViewModel
+import com.raef.picsift.work.CollageWorker
 import com.raef.picsift.work.TrimExportWorker
 import kotlinx.coroutines.launch
 import java.time.YearMonth
@@ -253,6 +255,7 @@ private fun SweepRoute(
     val strip by vm.strip.collectAsState()
     val notice by vm.notice.collectAsState()
     val privacy by vm.privacy.collectAsState()
+    val collage by vm.collage.collectAsState()
     val context = LocalContext.current
 
     BackHandler(onBack = onClose)
@@ -304,9 +307,38 @@ private fun SweepRoute(
                 replaceOriginal = confirmation.replaceOriginal,
                 speed = confirmation.speed,
                 durationMs = confirmation.item.durationMs ?: 0L,
+                targetHeight = VideoExportPlan(
+                    range = confirmation.range,
+                    speed = confirmation.speed,
+                    targetShortSide = confirmation.targetShortSide,
+                    sourceBytes = confirmation.item.sizeBytes,
+                    sourceWidth = confirmation.item.width,
+                    sourceHeight = confirmation.item.height,
+                ).targetHeightOrNull() ?: 0,
             )
             vm.noticeTrimQueued(confirmation.speed != 1f)
         },
+        collage = collage,
+        onToggleCollage = { item ->
+            if (collage.any { it.id == item.id }) vm.removeFromCollage(item.id) else vm.addToCollage(item)
+        },
+        onBuildCollage = {
+            val set = collage
+            if (set.size >= 2) {
+                CollageWorker.enqueue(
+                    context = context,
+                    ids = set.map { it.id },
+                    widths = set.map { it.width },
+                    heights = set.map { it.height },
+                    // The earliest capture in the set, so the collage files itself under the month
+                    // it belongs to rather than turning up as something taken today.
+                    dateTakenMs = set.mapNotNull { it.dateTakenMs }.minOrNull(),
+                )
+                vm.noticeCollageQueued(set.size)
+                vm.clearCollage()
+            }
+        },
+        onClearCollage = vm::clearCollage,
         modifier = modifier,
     )
 }

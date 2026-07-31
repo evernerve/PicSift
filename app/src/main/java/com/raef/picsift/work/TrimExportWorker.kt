@@ -9,6 +9,7 @@ import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.SonicAudioProcessor
 import androidx.media3.common.Effect
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.effect.Presentation
 import androidx.media3.effect.SpeedChangeEffect
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
@@ -64,6 +65,8 @@ class TrimExportWorker(
         val sizeBytes = inputData.getLong(KEY_SIZE_BYTES, 0L)
         // Defaults to 1.0 so an older queued job from a previous version still exports sanely.
         val speed = inputData.getFloat(KEY_SPEED, 1f).coerceIn(0.25f, 8f)
+        // 0 means "leave the resolution alone", which is also what an older job encodes.
+        val targetHeight = inputData.getInt(KEY_TARGET_HEIGHT, 0)
 
         if (sourceId <= 0L || startMs < 0L || endMs <= startMs) return Result.failure()
 
@@ -74,7 +77,7 @@ class TrimExportWorker(
         val scratch = File(applicationContext.cacheDir, "trim_${sourceId}_${System.currentTimeMillis()}.mp4")
 
         try {
-            export(sourceUri, startMs, endMs, speed, scratch)
+            export(sourceUri, startMs, endMs, speed, targetHeight, scratch)
 
             if (!scratch.exists() || scratch.length() <= 0L) return Result.failure()
 
@@ -124,6 +127,7 @@ class TrimExportWorker(
         startMs: Long,
         endMs: Long,
         speed: Float,
+        targetHeight: Int,
         target: File,
     ) {
         withContext(Dispatchers.Main) {
@@ -139,11 +143,11 @@ class TrimExportWorker(
                     .build()
 
                 val transformer = Transformer.Builder(applicationContext)
-                    // Writes an MP4 edit list instead of re-encoding, but only for a trim-only edit
-                    // — that is the difference between a near-instant, lossless trim and a full
-                    // transcode of a 4K clip. A speed change rewrites every frame's timing, so the
-                    // shortcut cannot apply and asking for it would only be misleading.
-                    .experimentalSetMp4EditListTrimEnabled(speed == 1f)
+                    // Writes an MP4 edit list instead of re-encoding — the difference between a
+                    // near-instant, lossless trim and a full transcode of a 4K clip. It only
+                    // survives a trim-only edit: both a speed change and a rescale rebuild every
+                    // frame, so asking for the shortcut then would be misleading.
+                    .experimentalSetMp4EditListTrimEnabled(speed == 1f && targetHeight <= 0)
                     .addListener(object : Transformer.Listener {
                         override fun onCompleted(composition: Composition, result: ExportResult) {
                             if (continuation.isActive) continuation.resume(Unit)
@@ -163,18 +167,25 @@ class TrimExportWorker(
 
                 continuation.invokeOnCancellation { runCatching { transformer.cancel() } }
 
+                val audioEffects = mutableListOf<AudioProcessor>()
+                val videoEffects = mutableListOf<Effect>()
+
+                if (speed != 1f) {
+                    // Audio and video are sped up together and by the same factor. Changing only the
+                    // video track is a classic way to produce a clip whose sound drifts steadily out
+                    // of sync with the picture.
+                    audioEffects += SonicAudioProcessor().apply { setSpeed(speed) }
+                    videoEffects += SpeedChangeEffect(speed)
+                }
+                if (targetHeight > 0) {
+                    // Presentation scales by output height; the caller has already converted the
+                    // short-side target into a height for this clip's orientation.
+                    videoEffects += Presentation.createForHeight(targetHeight)
+                }
+
                 val edited = EditedMediaItem.Builder(clipped).apply {
-                    if (speed != 1f) {
-                        // Audio and video are sped up together and by the same factor. Changing only
-                        // the video track is a classic way to produce a clip whose sound drifts
-                        // steadily out of sync with the picture.
-                        val audio = SonicAudioProcessor().apply { setSpeed(speed) }
-                        setEffects(
-                            Effects(
-                                listOf<AudioProcessor>(audio),
-                                listOf<Effect>(SpeedChangeEffect(speed)),
-                            )
-                        )
+                    if (audioEffects.isNotEmpty() || videoEffects.isNotEmpty()) {
+                        setEffects(Effects(audioEffects, videoEffects))
                     }
                 }.build()
 
@@ -256,6 +267,7 @@ class TrimExportWorker(
         private const val KEY_SIZE_BYTES = "sizeBytes"
         private const val KEY_SPEED = "speed"
         private const val KEY_DURATION_MS = "durationMs"
+        private const val KEY_TARGET_HEIGHT = "targetHeight"
         const val KEY_OUTPUT_URI = "outputUri"
 
         fun enqueue(
@@ -271,6 +283,7 @@ class TrimExportWorker(
             replaceOriginal: Boolean,
             speed: Float,
             durationMs: Long,
+            targetHeight: Int,
         ) {
             val data: Data = workDataOf(
                 KEY_SOURCE_URI to sourceUri.toString(),
@@ -284,6 +297,7 @@ class TrimExportWorker(
                 KEY_REPLACE_ORIGINAL to replaceOriginal,
                 KEY_SPEED to speed,
                 KEY_DURATION_MS to durationMs,
+                KEY_TARGET_HEIGHT to targetHeight,
             )
 
             val request = OneTimeWorkRequestBuilder<TrimExportWorker>()

@@ -84,6 +84,10 @@ fun SweepScreen(
     onCloseTrim: () -> Unit,
     onGrabFrame: (MediaItem, Long) -> Unit,
     onConfirmTrim: (TrimConfirmation) -> Unit,
+    collage: List<MediaItem>,
+    onToggleCollage: (MediaItem) -> Unit,
+    onBuildCollage: () -> Unit,
+    onClearCollage: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var intent by remember { mutableStateOf(SwipeIntent()) }
@@ -173,6 +177,9 @@ fun SweepScreen(
                                 trimming = true
                                 onOpenTrim(current)
                             },
+                            isPhoto = current.type == MediaType.IMAGE,
+                            inCollage = collage.any { it.id == current.id },
+                            onCollage = { onToggleCollage(current) },
                             modifier = Modifier.align(Alignment.BottomCenter),
                         )
                     }
@@ -219,6 +226,18 @@ fun SweepScreen(
         }
 
         AnimatedVisibility(
+            visible = collage.isNotEmpty() && !trimming,
+            enter = fadeIn(Motion.quick()) + slideInVertically(Motion.arrive()) { it },
+            exit = fadeOut(Motion.quick()) + slideOutVertically(Motion.quick()) { it },
+        ) {
+            CollageTray(
+                count = collage.size,
+                onBuild = onBuildCollage,
+                onClear = onClearCollage,
+            )
+        }
+
+        AnimatedVisibility(
             visible = !trimming && current != null,
             enter = fadeIn(Motion.quick()),
             exit = fadeOut(Motion.quick()),
@@ -236,6 +255,66 @@ fun SweepScreen(
                 Filmstrip(state = state, current = current, onFocus = onFocus)
                 Spacer(Modifier.height(Spacing.sm))
             }
+        }
+    }
+}
+
+/**
+ * The pending-collage bar.
+ *
+ * Two photos is the floor: one "collage" is just a copy of a photo, and offering to build it would
+ * waste an export and confuse anyone who tried. Below that the button explains what is missing
+ * rather than sitting greyed out with no reason given.
+ */
+@Composable
+private fun CollageTray(count: Int, onBuild: () -> Unit, onClear: () -> Unit) {
+    val ready = count >= 2
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Spacing.lg, vertical = Spacing.xs)
+            .clip(RoundedCornerShape(16.dp))
+            .background(PicSiftColors.SurfaceContainer)
+            .padding(horizontal = Spacing.md, vertical = Spacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = "COLLAGE",
+            style = MaterialTheme.typography.labelSmall,
+            color = PicSiftColors.Accent,
+            fontWeight = FontWeight.Bold,
+        )
+        Spacer(Modifier.width(Spacing.sm))
+        Text(
+            text = if (ready) "$count photos" else "$count photo · add one more",
+            style = MaterialTheme.typography.labelSmall,
+            color = PicSiftColors.OnSurfaceVariant,
+        )
+        Spacer(Modifier.weight(1f))
+
+        Text(
+            text = "Clear",
+            style = MaterialTheme.typography.labelSmall,
+            color = PicSiftColors.OnSurfaceVariant,
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(onClick = onClear)
+                .padding(horizontal = Spacing.sm, vertical = Spacing.xs),
+        )
+        Spacer(Modifier.width(Spacing.xs))
+        Box(
+            Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .background(if (ready) PicSiftColors.Accent else PicSiftColors.SurfaceHigh)
+                .then(if (ready) Modifier.clickable(onClick = onBuild) else Modifier)
+                .padding(horizontal = Spacing.md, vertical = 7.dp),
+        ) {
+            Text(
+                text = "Create",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (ready) PicSiftColors.Surface else PicSiftColors.OnSurfaceVariant,
+                fontWeight = FontWeight.Bold,
+            )
         }
     }
 }

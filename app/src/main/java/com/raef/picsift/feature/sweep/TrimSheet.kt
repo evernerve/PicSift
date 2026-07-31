@@ -50,6 +50,7 @@ import com.raef.picsift.core.designsystem.Motion
 import com.raef.picsift.core.designsystem.PicSiftColors
 import com.raef.picsift.core.designsystem.Spacing
 import com.raef.picsift.domain.TrimRange
+import com.raef.picsift.domain.VideoExportPlan
 import com.raef.picsift.domain.model.MediaItem
 import kotlinx.coroutines.delay
 import java.util.Locale
@@ -62,8 +63,10 @@ data class TrimConfirmation(
     val replaceOriginal: Boolean,
     /** 1.0 leaves timing alone; above that the clip plays faster and gets proportionally shorter. */
     val speed: Float,
+    /** Target short side in pixels, or null to keep the source resolution. */
+    val targetShortSide: Int?,
 ) {
-    val changesAnything: Boolean get() = !range.isWholeClip || speed != 1f
+    val changesAnything: Boolean get() = !range.isWholeClip || speed != 1f || targetShortSide != null
 }
 
 /**
@@ -101,6 +104,17 @@ fun TrimSheet(
     var activeHandle by remember(item.id) { mutableStateOf<Boolean?>(null) }
     var replaceOriginal by remember { mutableStateOf(true) }
     var speed by remember(item.id) { mutableFloatStateOf(1f) }
+    var targetShortSide by remember(item.id) { mutableStateOf<Int?>(null) }
+    var resolutionOpen by remember(item.id) { mutableStateOf(false) }
+
+    val plan = VideoExportPlan(
+        range = range,
+        speed = speed,
+        targetShortSide = targetShortSide,
+        sourceBytes = item.sizeBytes,
+        sourceWidth = item.width,
+        sourceHeight = item.height,
+    )
 
     /**
      * Where playback actually is, polled while the sheet is open.
@@ -255,8 +269,20 @@ fun TrimSheet(
             SpeedRow(selected = speed, onSelect = { speed = it })
 
             Spacer(Modifier.height(Spacing.xs))
+            ResolutionPicker(
+                item = item,
+                plan = plan,
+                expanded = resolutionOpen,
+                onToggleExpanded = { resolutionOpen = !resolutionOpen },
+                onSelect = {
+                    targetShortSide = it
+                    resolutionOpen = false
+                },
+            )
+
+            Spacer(Modifier.height(Spacing.xs))
             Text(
-                text = estimateLine(item, range, speed),
+                text = estimateLine(plan),
                 style = MaterialTheme.typography.labelSmall,
                 color = if (range.isWholeClip && speed == 1f) {
                     PicSiftColors.OnSurfaceVariant
@@ -317,13 +343,15 @@ fun TrimSheet(
                     modifier = Modifier.weight(1f),
                 ) { onGrabFrame(player.currentPosition) }
 
-                val confirmation = TrimConfirmation(item, range, replaceOriginal, speed)
+                val confirmation =
+                    TrimConfirmation(item, range, replaceOriginal, speed, targetShortSide)
                 SheetButton(
                     label = when {
                         !confirmation.changesAnything -> "No changes yet"
-                        range.isWholeClip -> "Speed up in background"
-                        speed != 1f -> "Trim and speed up"
-                        else -> "Trim in background"
+                        plan.trimsAnything -> "Save edit in background"
+                        plan.changesSpeed && plan.changesResolution -> "Speed up and shrink"
+                        plan.changesSpeed -> "Speed up in background"
+                        else -> "Shrink in background"
                     },
                     color = PicSiftColors.Trim,
                     filled = true,
@@ -645,36 +673,145 @@ private fun SheetButton(
 }
 
 /**
- * Says what will be saved, and hedges honestly about speed.
+ * One line describing the whole edit and what it costs.
  *
- * Users tolerate slow; they do not tolerate surprise. A trim-only edit on an MP4 can be written as an
- * edit list with no re-encoding — effectively instant and lossless — but whether that path is
- * available depends on the container and codec, and we cannot know until we try. So the wording
- * promises "usually", not "always". Overclaiming here would be worse than saying nothing.
+ * Sizes are approximations and say so. Bitrate does not track pixel count exactly, and an encoder
+ * spends proportionally more on a small frame — quoting an exact figure would be a number the app
+ * cannot honour, and one wrong estimate teaches people to ignore every estimate afterwards.
  */
-private fun estimateLine(item: MediaItem, range: TrimRange, speed: Float): String {
-    val trimmed = !range.isWholeClip
-    if (!trimmed && speed == 1f) return "Drag the handles, or pick a speed."
+private fun estimateLine(plan: VideoExportPlan): String {
+    if (!plan.changesAnything) return "Drag the handles, or pick a speed or size."
 
-    // Trimming removes time; speeding up compresses what is left. Both shrink the file roughly in
-    // proportion to the duration they remove, so the estimate composes.
-    val keptMs = (range.selectedMs / speed).toLong()
-    val removedMs = (item.durationMs ?: range.durationMs) - keptMs
-    val fraction = if (range.durationMs > 0) removedMs.toFloat() / range.durationMs else 0f
-    val saved = (item.sizeBytes * fraction).toLong().coerceIn(0L, item.sizeBytes)
-
-    val what = when {
-        trimmed && speed != 1f -> "Cuts to ${formatTime(keptMs)} at ${formatSpeed(speed)}"
-        trimmed -> "Cuts to ${formatTime(keptMs)}"
-        else -> "${formatSpeed(speed)} — ${formatTime(keptMs)} instead of ${formatTime(range.durationMs)}"
+    val parts = buildList {
+        if (plan.trimsAnything) add("cuts to ${formatTime(plan.keptMs)}")
+        if (plan.changesSpeed) add("at ${formatSpeed(plan.speed)}")
+        if (plan.changesResolution) add("${plan.targetShortSide}p")
     }
 
-    // A speed change forces a re-encode: every frame is rebuilt, so the edit-list shortcut that
-    // makes a plain trim near-instant cannot apply. Worth saying, because an unexplained wait feels
-    // broken. A plain trim gets no speed claim at all — whether it is instant depends on the codec,
-    // and promising otherwise sets people up to be disappointed.
-    val cost = if (speed == 1f) "" else " · re-encodes, so give it a moment"
-    return "$what · saves roughly ${formatBytes(saved)}$cost"
+    val reEncodes = plan.changesSpeed || plan.changesResolution
+    val tail = if (reEncodes) " · re-encodes, so give it a moment" else ""
+    return parts.joinToString(" · ").replaceFirstChar { it.uppercase() } +
+        " · saves roughly ${formatBytes(plan.savedBytes)}$tail"
+}
+
+/**
+ * Output resolution, as an expanding list rather than a row of chips.
+ *
+ * Each option carries its own estimated size, because "720p" on its own does not answer the question
+ * anyone is actually asking — which is whether the saving is worth the wait and the lost detail.
+ * Collapsed by default: most exports do not touch resolution, and a permanently open list of four
+ * options would dominate a sheet that already has a scrubber and a speed row.
+ */
+@Composable
+private fun ResolutionPicker(
+    item: MediaItem,
+    plan: VideoExportPlan,
+    expanded: Boolean,
+    onToggleExpanded: () -> Unit,
+    onSelect: (Int?) -> Unit,
+) {
+    val options = remember(item.id) { VideoExportPlan.optionsFor(item.width, item.height) }
+
+    // Nothing to offer for an already-small clip, and an empty control is worse than no control.
+    if (options.isEmpty()) return
+
+    val sourceLabel = remember(item.id) {
+        val short = minOf(item.width, item.height)
+        if (short > 0) "${short}p" else "original"
+    }
+
+    Column {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(PicSiftColors.SurfaceHigh)
+                .clickable(onClick = onToggleExpanded)
+                .padding(horizontal = Spacing.sm, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "SIZE",
+                style = MaterialTheme.typography.labelSmall,
+                color = PicSiftColors.OnSurfaceVariant,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.width(Spacing.sm))
+            Text(
+                text = plan.targetShortSide?.let { "${it}p" } ?: "$sourceLabel (original)",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (plan.changesResolution) PicSiftColors.Trim else PicSiftColors.OnSurface,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.weight(1f))
+            Text(
+                text = if (expanded) "▲" else "▼",
+                style = MaterialTheme.typography.labelSmall,
+                color = PicSiftColors.OnSurfaceVariant,
+            )
+        }
+
+        if (expanded) {
+            Spacer(Modifier.height(Spacing.xs))
+            ResolutionRow(
+                label = "$sourceLabel — original",
+                size = formatBytes(plan.copy(targetShortSide = null).estimatedBytes),
+                selected = plan.targetShortSide == null,
+                onClick = { onSelect(null) },
+            )
+            options.forEach { target ->
+                Spacer(Modifier.height(2.dp))
+                ResolutionRow(
+                    label = "${target}p",
+                    size = formatBytes(plan.copy(targetShortSide = target).estimatedBytes),
+                    selected = plan.targetShortSide == target,
+                    onClick = { onSelect(target) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ResolutionRow(
+    label: String,
+    size: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val bg by animateColorAsState(
+        targetValue = if (selected) PicSiftColors.Trim.copy(alpha = 0.22f) else PicSiftColors.SurfaceHigh,
+        animationSpec = Motion.quick(),
+        label = "resBg",
+    )
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(9.dp))
+            .background(bg)
+            .clickable(onClick = onClick)
+            .padding(horizontal = Spacing.sm, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = if (selected) "●" else "○",
+            style = MaterialTheme.typography.labelSmall,
+            color = if (selected) PicSiftColors.Trim else PicSiftColors.OnSurfaceVariant,
+        )
+        Spacer(Modifier.width(Spacing.sm))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = PicSiftColors.OnSurface,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+        )
+        Spacer(Modifier.weight(1f))
+        Text(
+            text = "~$size",
+            style = MaterialTheme.typography.labelSmall,
+            color = PicSiftColors.OnSurfaceVariant,
+        )
+    }
 }
 
 private fun formatSpeed(speed: Float): String =

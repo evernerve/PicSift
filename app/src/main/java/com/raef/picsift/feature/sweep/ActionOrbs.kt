@@ -58,6 +58,9 @@ fun ActionOrbs(
     onDecide: (Decision) -> Unit,
     onUndo: () -> Unit,
     onTrim: () -> Unit,
+    isPhoto: Boolean,
+    inCollage: Boolean,
+    onCollage: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -100,8 +103,26 @@ fun ActionOrbs(
             onClick = { onDecide(Decision.SKIP) },
         )
 
-        // Trim appears and disappears with the media type rather than being permanently present and
-        // greyed. A control that is only ever enabled for one kind of item reads better as absent.
+        // Collage is to photos what trim is to videos, so it occupies the same slot and follows the
+        // same rule: present for the media type it applies to, absent for the other.
+        AnimatedVisibility(
+            visible = isPhoto,
+            enter = scaleIn(Motion.arrive(), initialScale = 0.4f) + fadeIn(Motion.quick()),
+            exit = scaleOut(Motion.quick(), targetScale = 0.4f) + fadeOut(Motion.quick()),
+        ) {
+            Orb(
+                glyph = if (inCollage) "◉" else "⊕",
+                color = PicSiftColors.Accent,
+                size = 44.dp,
+                filled = false,
+                // Filled while this photo is already in the set, so the button reports state rather
+                // than leaving you to remember what you have collected.
+                active = inCollage,
+                enabled = enabled,
+                onClick = onCollage,
+            )
+        }
+
         AnimatedVisibility(
             visible = isVideo,
             enter = scaleIn(Motion.arrive(), initialScale = 0.4f) + fadeIn(Motion.quick()),
