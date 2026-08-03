@@ -108,16 +108,23 @@ class VideoExportPlanTest {
 
     // ---------- size estimates ----------
 
+    // JUnit's three-argument assertEquals only exists for Double and Float, so a byte count has to
+    // be compared as a Double. Asserting on Longs with a tolerance simply does not compile.
+
     @Test
     fun `halving the duration roughly halves the size`() {
-        assertEquals(hundredMb / 2, plan(end = 5_000L).estimatedBytes, 1_000_000.0.toLong())
+        assertEquals(
+            (hundredMb / 2).toDouble(),
+            plan(end = 5_000L).estimatedBytes.toDouble(),
+            1_000_000.0,
+        )
     }
 
     @Test
     fun `duration and resolution savings compound`() {
         // Half the length at a quarter of the pixels is about an eighth of the bytes.
         val p = plan(end = 5_000L, target = 540)
-        assertEquals(hundredMb / 8, p.estimatedBytes, 2_000_000L)
+        assertEquals((hundredMb / 8).toDouble(), p.estimatedBytes.toDouble(), 2_000_000.0)
     }
 
     @Test
