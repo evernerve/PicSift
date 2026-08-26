@@ -212,6 +212,27 @@ class SweepViewModel(
         }
     }
 
+    /**
+     * Forgets every decision in this month so it can be swept from scratch.
+     *
+     * Clearing the optimistic overrides is not tidying — it is required for correctness. Those
+     * overrides only stand aside while the database holds a row for an item, so wiping the rows
+     * would hand every one of them back its authority and instantly restore the decisions the user
+     * just asked to discard. The month would appear to reset and then undo itself.
+     *
+     * Focus and any pending collage go too: both refer to a queue position that no longer means
+     * anything once the month starts over.
+     */
+    fun resetMonth() {
+        viewModelScope.launch {
+            decisions.resetMonth(month)
+            optimistic.value = emptyMap()
+            focusedId.value = null
+            _collage.value = emptyList()
+            showNotice("Month reset — everything is up for review again")
+        }
+    }
+
     /** Jump to an already-judged item from the filmstrip to change its decision. */
     fun focus(item: MediaItem) {
         focusedId.value = item.id

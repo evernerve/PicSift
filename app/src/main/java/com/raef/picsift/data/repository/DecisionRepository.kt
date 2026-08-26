@@ -103,6 +103,9 @@ class DecisionRepository(private val dao: DecisionDao) {
         )
     }
 
+    /** Forgets every decision in this month, returning it to untouched. */
+    suspend fun resetMonth(month: YearMonth?) = dao.clearMonth(monthKey(month))
+
     /** Ids awaiting deletion in this month, live. */
     fun pendingDeletionIds(month: YearMonth?): Flow<Set<Long>> =
         dao.pendingDeletionsFlow(monthKey(month)).map { rows -> rows.map { it.mediaId }.toSet() }

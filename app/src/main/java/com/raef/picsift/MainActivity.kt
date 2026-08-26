@@ -265,6 +265,7 @@ private fun SweepRoute(
         state = state,
         privacy = privacy,
         onTogglePrivacy = vm::togglePrivacy,
+        onResetMonth = vm::resetMonth,
         onDecide = vm::decide,
         onUndo = vm::undo,
         onFocus = vm::focus,

@@ -78,6 +78,7 @@ fun SweepScreen(
     onReview: () -> Unit,
     onClose: () -> Unit,
     onTogglePrivacy: () -> Unit,
+    onResetMonth: () -> Unit,
     strip: List<Bitmap>,
     notice: String?,
     onOpenTrim: (MediaItem) -> Unit,
@@ -137,7 +138,12 @@ fun SweepScreen(
             when {
                 state.totalCount == 0 -> Message("This month is empty.", PicSiftColors.OnSurfaceVariant)
 
-                current == null -> MonthComplete(state = state, onReview = onReview, onClose = onClose)
+                current == null -> MonthComplete(
+                    state = state,
+                    onReview = onReview,
+                    onClose = onClose,
+                    onResetMonth = onResetMonth,
+                )
 
                 else -> {
                     CardDeck(
@@ -601,7 +607,16 @@ private fun Chip(text: String, tint: Color, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun MonthComplete(state: SweepState, onReview: () -> Unit, onClose: () -> Unit) {
+private fun MonthComplete(
+    state: SweepState,
+    onReview: () -> Unit,
+    onClose: () -> Unit,
+    onResetMonth: () -> Unit,
+) {
+    // Two taps, not a dialog. Resetting throws away every decision in the month and undo only
+    // reverses one at a time, so it needs a deliberate second press — but a modal for something
+    // this peripheral would be heavier than the action deserves. Tapping anything else abandons it.
+    var confirmingReset by remember { mutableStateOf(false) }
     val condemned = state.markedForDeletion
     var appeared by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { appeared = true }
@@ -676,6 +691,50 @@ private fun MonthComplete(state: SweepState, onReview: () -> Unit, onClose: () -
             style = MaterialTheme.typography.labelSmall,
             color = PicSiftColors.OnSurfaceVariant,
         )
+
+        Spacer(Modifier.height(Spacing.xl))
+        Box(
+            Modifier
+                .clip(RoundedCornerShape(14.dp))
+                .background(
+                    if (confirmingReset) PicSiftColors.Skip.copy(alpha = 0.18f) else Color.Transparent
+                )
+                .border(
+                    1.dp,
+                    if (confirmingReset) PicSiftColors.Skip else PicSiftColors.Outline,
+                    RoundedCornerShape(14.dp),
+                )
+                .clickable {
+                    if (confirmingReset) {
+                        confirmingReset = false
+                        onResetMonth()
+                    } else {
+                        confirmingReset = true
+                    }
+                }
+                .padding(horizontal = Spacing.lg, vertical = Spacing.sm),
+        ) {
+            Text(
+                text = if (confirmingReset) {
+                    "Tap again to clear ${state.totalCount} decisions"
+                } else {
+                    "Sweep this month again"
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = if (confirmingReset) PicSiftColors.Skip else PicSiftColors.OnSurfaceVariant,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+
+        if (confirmingReset) {
+            Spacer(Modifier.height(Spacing.xs))
+            Text(
+                // Said plainly, because this is the one action in the app that undo cannot walk back.
+                text = "Photos already moved to trash stay there. This only clears your choices.",
+                style = MaterialTheme.typography.labelSmall,
+                color = PicSiftColors.OnSurfaceVariant,
+            )
+        }
     }
 }
 

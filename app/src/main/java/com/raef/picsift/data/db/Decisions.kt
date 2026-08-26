@@ -58,6 +58,16 @@ interface DecisionDao {
     @Query("DELETE FROM decisions WHERE mediaId = :mediaId")
     suspend fun delete(mediaId: Long)
 
+    /**
+     * Wipes every decision for one month so it can be swept from scratch.
+     *
+     * Committed rows go too. They point at files that have already left MediaStore, so keeping them
+     * would only inflate the month's "decided" count against a total that no longer includes them —
+     * a month that reads as 130% reviewed.
+     */
+    @Query("DELETE FROM decisions WHERE yearMonth = :yearMonth")
+    suspend fun clearMonth(yearMonth: String)
+
     @Query("SELECT * FROM decisions WHERE yearMonth = :yearMonth")
     fun forMonthFlow(yearMonth: String): Flow<List<DecisionEntity>>
 
