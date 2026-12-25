@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Drives PicSift on an emulator or phone over adb and captures screenshots and clips.
+"""Drives PicSift on an emulator or phone over adb and captures every screen.
 
 Meant for a throwaway emulator: it fills the gallery with sample files and moves some to the trash.
 
@@ -92,23 +92,6 @@ def held_drag(name, x, y):
     time.sleep(1)
 
 
-class Clip:
-    def __init__(self, name):
-        self.name = name
-
-    def __enter__(self):
-        self.proc = subprocess.Popen(
-            ["adb", "shell", "screenrecord", "--size", "720x1600", "--bit-rate", "8000000", f"/data/local/tmp/{self.name}.mp4"])
-        time.sleep(1.5)
-
-    def __exit__(self, *exc):
-        sh("pkill -INT screenrecord", check=False)
-        self.proc.wait(timeout=30)
-        time.sleep(1)
-        adb("pull", f"/data/local/tmp/{self.name}.mp4", str(OUT / f"{self.name}.mp4"), check=False)
-        return False
-
-
 def step(title, fn):
     print(f"== {title}", flush=True)
     try:
@@ -165,59 +148,63 @@ def home():
     time.sleep(8)
 
 
+def position():
+    """How many cards into the month the app says it is."""
+    label = next((n[0] for n in nodes() if re.fullmatch(r"\d+", n[0])), None)
+    return int(label) if label else None
+
+
 def sweep():
-    with Clip("sweep"):
-        tap("^Nov 2026$", 3)
-        shot("sweep")
-        swipe("keep", 3)
-        shot("video", 1)
-        swipe("keep")
-        held_drag("swipe-keep", 900, 1100)
-        swipe("keep")
-        held_drag("swipe-delete", 180, 1100)
-        swipe("delete")
-        for d in ("delete", "keep", "keep", "delete", "keep"):
-            swipe(d)
-        shot("filmstrip")
-        # A slow emulator drops the odd swipe, so carry on until the month really is finished.
-        for d in ("delete", "keep") * 4:
-            if any(label == "Month complete" for label, _, _ in nodes()):
+    tap("^Nov 2026$", 4)
+    held_drag_at = {3: ("swipe-keep", 900, 1100), 5: ("swipe-delete", 180, 1100), 7: ("swipe-skip", 540, 700)}
+    plan = ["keep", "keep", "delete", "keep", "delete", "keep", "keep", "delete", "keep", "delete"]
+    for number, decision in enumerate(plan, start=1):
+        shot(f"card-{number:02}", 1.5)
+        if number in held_drag_at:
+            held_drag(*held_drag_at[number])
+        for _ in range(4):  # a slow emulator drops the odd swipe
+            swipe(decision, 2)
+            if position() != number:
                 break
-            swipe(d)
-        find("^Month complete$")
-        shot("complete", 1.5)
-    with Clip("review"):
-        tap("Review what gets deleted", 3)
-        shot("review")
-        tap(r"Move \d+ items to Trash", 3)
-        shot("system-confirm")
-        tap("(?i)^allow$", 4)
-        shot("trashed")
+    find("^Month complete$")
+    shot("complete", 1.5)
+    tap("Review what gets deleted", 3)
+    shot("review")
+    tap(r"Move \d+ items to Trash", 3)
+    shot("system-confirm")
+    tap("(?i)^allow$", 4)
+    shot("trashed")
     home()
     shot("months-progress")
+    tap("^Videos$", 2)
+    shot("months-videos")
 
 
 def trim():
     home()
     tap("^Sep 2026$", 3)
     swipe("keep", 3)
-    with Clip("trim"):
-        tap("✂", 4)
-        _, y = find("^TRIM$")
-        strip = y + 135
-        shot("trim-open")
-        sh(f"input swipe 1020 {strip} 560 {strip} 1200")
-        time.sleep(2)
-        shot("trim")
-        tap("^2x$", 2)
-        shot("trim-speed")
-        tap("Save edit in background", 2)
-        shot("trim-queued", 0)
-    for _ in range(40):
+    tap("✂", 4)
+    _, y = find("^TRIM$")
+    strip = y + 135
+    shot("trim-open")
+    sh(f"input swipe 1020 {strip} 560 {strip} 1200")
+    time.sleep(2)
+    shot("trim")
+    tap("^2x$", 2)
+    shot("trim-speed")
+    tap("^SIZE$", 2)
+    shot("trim-size")
+    tap("^SIZE$", 2)
+    tap("Save edit in background", 2)
+    shot("trim-queued", 0)
+    for _ in range(60):
         made = sh("ls /sdcard/Movies/PicSift", check=False).strip()
         if made.endswith(".mp4"):
             print("trim export:", made)
-            adb("pull", f"/sdcard/Movies/PicSift/{made.splitlines()[-1]}", str(OUT / "trimmed-output.mp4"))
+            adb("pull", f"/sdcard/Movies/PicSift/{made.splitlines()[-1]}", "/tmp/trimmed.mp4")
+            print("PROBE", subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration,size", "-of",
+                                           "csv=p=0", "/tmp/trimmed.mp4"], capture_output=True, text=True).stdout)
             return
         time.sleep(3)
     raise RuntimeError("no trimmed file appeared in Movies/PicSift")
@@ -226,11 +213,14 @@ def trim():
 def collage():
     home()
     tap("^Oct 2026$", 3)
-    for i in range(3):
-        tap("⊕", 1)
-        swipe("keep", 2)
+    for number in range(1, 4):
+        tap("⊕", 1.5)
+        for _ in range(4):
+            swipe("keep", 2)
+            if position() != number:
+                break
     shot("collage-tray")
-    tap("^Create$", 6)
+    tap("^Create$", 10)
     made = sh("ls /sdcard/Pictures/PicSift", check=False).split()
     if not made:
         raise RuntimeError("no collage in Pictures/PicSift")

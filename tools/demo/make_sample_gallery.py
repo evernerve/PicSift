@@ -184,7 +184,13 @@ def save(img, path, taken):
     stamp = taken.strftime("%Y:%m:%d %H:%M:%S")
     exif[306] = stamp
     exif.get_ifd(0x8769)[36867] = stamp
-    img.convert("RGB").save(path, quality=90, exif=exif)
+    # Phone-sized with a little sensor grain, so file sizes in the app look like a real gallery's.
+    img = img.convert("RGB")
+    scale = 3200 / max(img.size)
+    img = img.resize((round(img.width * scale), round(img.height * scale)), Image.LANCZOS)
+    grain = np.random.default_rng(1).normal(0, 3, (img.height, img.width, 1)).astype(np.int16)
+    img = Image.fromarray(np.clip(np.asarray(img, np.int16) + grain, 0, 255).astype(np.uint8))
+    img.save(path, quality=92, exif=exif)
     os.utime(path, (taken.timestamp(), taken.timestamp()))
 
 
@@ -195,7 +201,8 @@ def video(still, path, taken, seconds):
         "ffmpeg", "-loglevel", "error", "-y", "-loop", "1", "-i", str(still),
         "-vf", f"scale=1440:1920,zoompan=z='1+0.35*on/{frames}':d=1:x='iw/2-iw/zoom/2':"
                f"y='ih/2-ih/zoom/2':s=720x960:fps=30",
-        "-frames:v", str(frames), "-c:v", "libx264", "-pix_fmt", "yuv420p",
+        "-frames:v", str(frames), "-c:v", "libx264", "-b:v", "8M", "-minrate", "8M", "-bufsize", "8M",
+        "-x264-params", "nal-hrd=cbr", "-pix_fmt", "yuv420p",
         "-metadata", f"creation_time={taken:%Y-%m-%dT%H:%M:%SZ}", str(path),
     ], check=True)
     os.utime(path, (taken.timestamp(), taken.timestamp()))
