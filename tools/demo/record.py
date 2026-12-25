@@ -98,14 +98,14 @@ class Clip:
 
     def __enter__(self):
         self.proc = subprocess.Popen(
-            ["adb", "shell", "screenrecord", "--size", "720x1600", "--bit-rate", "8000000", f"/sdcard/{self.name}.mp4"])
+            ["adb", "shell", "screenrecord", "--size", "720x1600", "--bit-rate", "8000000", f"/data/local/tmp/{self.name}.mp4"])
         time.sleep(1.5)
 
     def __exit__(self, *exc):
         sh("pkill -INT screenrecord", check=False)
         self.proc.wait(timeout=30)
         time.sleep(1)
-        adb("pull", f"/sdcard/{self.name}.mp4", str(OUT / f"{self.name}.mp4"), check=False)
+        adb("pull", f"/data/local/tmp/{self.name}.mp4", str(OUT / f"{self.name}.mp4"), check=False)
         return False
 
 
