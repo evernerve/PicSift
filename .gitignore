@@ -46,3 +46,7 @@ desktop.ini
 
 # --- Test media (generated locally, never committed) ---
 /testdata/
+
+# --- Python ---
+__pycache__/
+/out/
