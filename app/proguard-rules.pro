@@ -5,11 +5,11 @@
 # something breaks without it, not as a precaution.
 
 # Room generates an implementation class that is looked up reflectively by name at runtime.
--keep class com.raef.picsift.data.db.PicSiftDatabase_Impl { *; }
+-keep class com.evernerve.picsift.data.db.PicSiftDatabase_Impl { *; }
 
 # WorkManager instantiates workers reflectively from a class name stored in its database, so the
 # constructor signature must survive obfuscation or an enqueued export fails after an update.
--keep class com.raef.picsift.work.** extends androidx.work.ListenableWorker {
+-keep class com.evernerve.picsift.work.** extends androidx.work.ListenableWorker {
     public <init>(android.content.Context, androidx.work.WorkerParameters);
 }
 

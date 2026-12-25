@@ -13,8 +13,8 @@ import traceback
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-PKG = "com.raef.picsift.debug"
-ACTIVITY = f"{PKG}/com.raef.picsift.MainActivity"
+PKG = "com.evernerve.picsift.debug"
+ACTIVITY = f"{PKG}/com.evernerve.picsift.MainActivity"
 
 GALLERY, OUT, APK = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
 OUT.mkdir(parents=True, exist_ok=True)

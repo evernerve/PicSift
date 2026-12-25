@@ -33,8 +33,8 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-$PackageName = 'com.raef.picsift.debug'
-$Activity    = 'com.raef.picsift/.MainActivity'
+$PackageName = 'com.evernerve.picsift.debug'
+$Activity    = 'com.evernerve.picsift/.MainActivity'
 
 function Find-Adb {
     $onPath = Get-Command adb -ErrorAction SilentlyContinue
