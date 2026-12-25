@@ -15,6 +15,11 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      - name: Free disk space for the emulator image
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/share/swift /usr/local/lib/android/sdk/ndk
+          sudo docker image prune -af > /dev/null
+          df -h /
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
