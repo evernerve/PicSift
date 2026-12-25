@@ -43,6 +43,12 @@ def nodes():
                 if label:
                     x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
                     out.append((label, (x1 + x2) // 2, (y1 + y2) // 2))
+            if any("isn't responding" in label for label, _, _ in out):
+                wait = next((n for n in out if n[0] == "Wait"), None)
+                if wait:
+                    sh(f"input tap {wait[1]} {wait[2]}")
+                    time.sleep(3)
+                    continue
             return out
         time.sleep(1)
     return []
@@ -114,6 +120,11 @@ def step(title, fn):
 
 
 def setup():
+    # A software-rendered emulator is slow enough just after boot for Android to report its own UI as
+    # hung. Keep those system dialogs off the screen and give it a moment to settle.
+    sh("settings put global hide_error_dialogs 1")
+    sh("am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS", check=False)
+    time.sleep(60)
     adb("install", "-r", APK)
     sh("mkdir -p /sdcard/DCIM/Camera")
     for f in sorted(GALLERY.iterdir()):
