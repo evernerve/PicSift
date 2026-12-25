@@ -1,0 +1,26 @@
+<!doctype html><meta charset="utf-8"><title>Life of a photo</title><link rel="stylesheet" href="diagram.css">
+<body data-h="860" style="height:860px">
+<!-- Sources: feature/sweep/SweepViewModel.kt, feature/summary/SummaryViewModel.kt, data/TrashManager.kt -->
+<h1>A swipe never deletes</h1>
+<p class="lead">It leaves a mark. The file moves only after you review it and Android asks you too.</p>
+<div class="zone" style="left:56px;top:262px;width:1188px;height:250px"></div>
+<div class="note a" style="left:84px;top:278px;font-size:20px">The file has not moved</div>
+<div class="note b" style="left:1280px;top:278px;font-size:20px">The file has moved</div>
+<div class="node" style="left:80px;top:326px;width:240px;height:160px"><b>In the gallery</b><span>Not judged yet</span></div>
+<div class="node" style="left:380px;top:326px;width:240px;height:160px"><b>Marked</b><span>You swiped left. PicSift makes a note.</span></div>
+<div class="node" style="left:680px;top:326px;width:240px;height:160px"><b>In review</b><span>You see all marked items once more</span></div>
+<div class="node" style="left:980px;top:326px;width:240px;height:160px"><b>Android asks</b><span>The system's own dialog confirms</span></div>
+<div class="node" style="left:1280px;top:326px;width:240px;height:160px"><b>In the trash</b><span>Android keeps it for 30 days</span></div>
+<div class="note" style="left:518px;top:600px">undo</div>
+<div class="note" style="left:778px;top:600px">tap to keep</div>
+<div class="note" style="left:978px;top:586px">deny</div>
+<div class="note" style="left:1258px;top:600px;transform:translateX(130px) translateX(-100%)">restore</div>
+<div class="note a" style="left:226px;top:752px;font-size:20px">Every step has a way back</div>
+<script src="wires.js"></script><script>
+[320,620,920,1220].forEach((x) => wire([[x,406],[x+60,406]]));
+const lane = 730;
+wire([[500,486],[500,lane],[200,lane],[200,486]], { c: 'a' });
+wire([[760,486],[760,lane],[480,lane]], { c: 'a', arrow: false });
+wire([[1400,486],[1400,lane],[740,lane]], { c: 'a', arrow: false });
+wire([[1100,486],[1100,572],[860,572],[860,486]], { c: 'a' });
+</script>

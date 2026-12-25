@@ -1,0 +1,24 @@
+<!doctype html><meta charset="utf-8"><title>Privacy</title><link rel="stylesheet" href="diagram.css">
+<body data-h="860" style="height:860px">
+<!-- Sources: AndroidManifest.xml, data/MediaScanner.kt, data/TrashManager.kt, data/db/Decisions.kt, work/ -->
+<h1>Your photos stay on your phone</h1>
+<p class="lead">PicSift has no internet permission, so there is no way out for them.</p>
+<div class="zone" style="left:80px;top:240px;width:1170px;height:560px"></div>
+<div class="note a" style="left:120px;top:268px;font-size:20px">Your phone</div>
+<div class="node" style="left:120px;top:432px;width:270px;height:126px"><b>Photo gallery</b><span>Android's media library</span></div>
+<div class="node a" style="left:580px;top:408px;width:270px;height:174px"><b>PicSift</b><span>Shows one item at a time and remembers your answer</span></div>
+<div class="node" style="left:950px;top:282px;width:260px;height:120px"><b>Android trash</b><span>Kept there for 30 days</span></div>
+<div class="node" style="left:950px;top:435px;width:260px;height:120px"><b>Your decisions</b><span>In a private database</span></div>
+<div class="node" style="left:950px;top:588px;width:260px;height:120px"><b>Trims and collages</b><span>Saved to your gallery</span></div>
+<div class="node" style="left:1370px;top:435px;width:150px;height:120px;opacity:.75"><b>Internet</b><span>Never used</span></div>
+<div class="note" style="left:408px;top:450px">photos and videos</div>
+<div class="note b" style="left:1282px;top:726px">Stops here:<br>no permission to connect</div>
+<script src="wires.js"></script><script>
+wire([[390,495],[580,495]]);
+wire([[850,440],[900,440],[900,342],[950,342]]);
+wire([[850,495],[950,495]]);
+wire([[850,550],[900,550],[900,648],[950,648]]);
+wire([[715,582],[715,754],[1250,754]], { c: 'b', arrow: false });
+wire([[1238,742],[1262,766]], { c: 'b', arrow: false }); wire([[1262,742],[1238,766]], { c: 'b', arrow: false });
+wire([[1445,700],[1445,565]], { c: 'faint', arrow: false });
+</script>

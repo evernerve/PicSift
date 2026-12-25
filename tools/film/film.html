@@ -1,0 +1,175 @@
+<!doctype html><meta charset="utf-8"><title>PicSift film</title>
+<!-- 1920x1080. Every frame is a pure function of time: seek(seconds). Screens are real captures (docs/screenshots);
+     only the motion between them is composed here. -->
+<style>
+* { box-sizing: border-box; margin: 0; }
+body { width: 1920px; height: 1080px; overflow: hidden; background: #000; color: #F2F2F5; font-family: Inter, sans-serif; -webkit-font-smoothing: antialiased; }
+.abs, .cap, .tile { position: absolute; left: 0; top: 0; }
+#stage { width: 1920px; height: 1080px; overflow: hidden; }
+.cap { font-weight: 750; letter-spacing: -.05em; line-height: .98; font-size: 132px; white-space: nowrap; }
+.cap.mid { left: 50%; } .sub { font-size: 38px; font-weight: 500; letter-spacing: -.02em; color: #9A9AA5; line-height: 1.3; }
+.tile { border-radius: 14px; background-size: cover; will-change: transform; }
+.phone { width: 1080px; height: 2400px; transform-origin: 0 0; }
+.shell { left: -34px; top: -34px; width: 1148px; height: 2468px; border-radius: 150px; background: #1c1c20; box-shadow: 0 0 0 3px #4a4a52, inset 0 0 0 5px #000, 0 90px 200px #000; }
+.screen { width: 1080px; height: 2400px; border-radius: 118px; overflow: hidden; background: #000; }
+.shot { width: 1080px; height: 2400px; background-size: 1080px 2400px; }
+.card { left: 42px; top: 306px; width: 996px; height: 1705px; border-radius: 68px; overflow: hidden; background: #16161A; }
+.card .img { left: -42px; top: -306px; height: 2246px; }
+.badge { border-radius: 50%; display: grid; place-items: center; font-weight: 800; color: #000; }
+</style>
+<body><div id="stage"></div>
+<script src="data.js"></script>
+<script>
+const M = 'media/', clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const seg = (t, a, d) => clamp((t - a) / d);
+const io = (x) => x < .5 ? 4 * x ** 3 : 1 - (-2 * x + 2) ** 3 / 2;
+const out = (x) => x >= 1 ? 1 : 1 - 2 ** (-10 * x);
+const inn = (x) => x * x * x;
+const lerp = (a, b, k) => a + (b - a) * k;
+const stage = document.getElementById('stage');
+const el = (cls, parent = stage, style = '', html = '') => { const e = document.createElement('div'); e.className = cls; e.style.cssText = style; e.innerHTML = html; parent.append(e); return e; };
+const rnd = (i, s) => { const x = Math.sin(i * 127.1 + s * 311.7) * 43758.5453; return x - Math.floor(x); };
+const show = (e, o) => { e.style.opacity = o; e.style.visibility = o > .001 ? 'visible' : 'hidden'; };
+
+/* 1. A wall of photos that sorts itself into months */
+const wall = el('abs', stage, 'width:1920px;height:1080px;perspective:1500px');
+const plane = el('abs', wall, 'width:1920px;height:1080px;transform-style:preserve-3d');
+const COLS = 13, ROWS = 7, tiles = [];
+for (let i = 0; i < COLS * ROWS; i++) {
+  const p = PHOTOS[(i * 17 + 5 * Math.floor(i / COLS)) % PHOTOS.length];
+  tiles.push({ e: el('tile', plane, `width:204px;height:272px;background-image:url(${M}thumb/${p.f})`), i, month: p.m, c: i % COLS, r: Math.floor(i / COLS), depth: 0 });
+}
+const seen = {}; tiles.forEach((t) => { t.depth = seen[t.month] = (seen[t.month] || 0) + 1; });
+const scrim = el('abs', stage, 'width:1920px;height:1080px;background:radial-gradient(ellipse 62% 46% at 50% 50%, #000d 25%, #0000 100%)');
+const monthLabels = MONTHS.map((m, i) => el('abs sub', stage, 'width:260px;text-align:center;color:#F2F2F5;font-weight:650;font-size:30px', m));
+const cap1 = el('cap mid', stage, 'top:474px', 'Thousands of photos.');
+const cap2 = el('cap mid', stage, 'top:120px', 'One month at a time.');
+
+/* 2. The phone, with real captures inside. The two words sit behind it, so cards sweep across them. */
+const word = { keep: el('cap', stage, 'color:#00E5A0;font-size:180px', 'Right<br>keeps.'), delete: el('cap', stage, 'color:#FF4D6D;font-size:180px', 'Left<br>bins.') };
+const room = el('abs', stage, 'width:1920px;height:1080px;perspective:3200px');
+const glow = el('abs', room, 'width:1500px;height:1500px;border-radius:50%;filter:blur(60px)');
+const phone = el('abs phone', room);
+el('abs shell', phone);
+const screen = el('abs screen', phone);
+const shots = {};
+for (const n of SHOTS) shots[n] = el('abs shot', screen, `background-image:url(${M}${n}.webp)`);
+const cardOf = (n, parent) => { const c = el('abs card', parent); el('abs shot img', c, `background-image:url(${M}card-${n}.webp)`); el("abs", c, "top:1632px;width:996px;height:73px;background:#16161A"); c.wash = el("abs", c, "width:996px;height:1705px"); return c; };
+const N = ['01', '02', '03', '04', '05', '06', '07', '08'];
+const next = N.map((n) => cardOf(n, screen));
+const flying = N.map((n) => cardOf(n, phone));
+const orbs = N.map((n) => el('abs', phone, `width:1080px;height:2400px;background:url(${M}card-${n}.webp) 0 0/1080px 2400px;clip-path:path('${ORBS}')`));
+const hot = { keep: el('badge abs', phone, 'width:190px;height:190px;background:#00E5A0;font-size:92px', '✓'), delete: el('badge abs', phone, 'width:190px;height:190px;background:#FF4D6D;font-size:92px', '✕') };
+
+/* 3. Captions beside the phone */
+const beside = (html, sub) => el('abs', stage, 'width:900px', `<div class="cap" style="position:static;white-space:normal;font-size:112px">${html}</div><div class="sub" style="margin-top:34px">${sub}</div>`);
+const capReview = beside('Nothing goes without a second look.', 'Tap any photo to keep it. Then Android asks you once more.');
+const capTrim = beside('Trim while you&nbsp;tidy.', 'Drag, speed it up, move on. The export runs in the background.');
+const handle = el('abs', screen, `background:url(${M}trim.webp);border-radius:0`);
+
+/* 4. The promise, then the name */
+const lines = ['No account.', 'No uploads.', 'No internet permission.'].map((s) => el('cap mid', stage, 'font-size:140px', s));
+const icon = el('abs', stage, `width:300px;height:300px;border-radius:68px;background:url(${M}icon.png) center/112%;box-shadow:0 0 0 2px #2A2A30`);
+const name = el('cap mid', stage, 'font-size:170px', 'PicSift');
+const tag = el('abs sub', stage, 'left:50%;font-size:42px;white-space:nowrap', 'Free and open source for Android');
+
+const riseText = (e, t, a, b, x, y, center) => {
+  const i = out(seg(t, a, .9)), o = io(seg(t, b, .35));
+  show(e, Math.min(seg(t, a, .25), 1 - o));
+  e.style.transform = `translate(${x}px, ${y + (1 - i) * 70 - o * 40}px)` + (center ? ' translateX(-50%)' : '');
+};
+
+/* When each card goes, and where. The decisions match the ones made while capturing. */
+const S0 = 6.4, SWIPES = [[0, 'keep', 1.15], [1.2, 'keep', .7], [1.95, 'delete', 1.1], [3.1, 'keep', .7], [3.8, 'delete', .65], [4.45, 'keep', .6], [4.95, 'keep', .6]];
+const T = { wall: 0, sort: 2.1, phone: 4.4, sweep: S0, review: 13.5, trim: 18.0, promise: 22.3, name: 25.3, end: 28.4 };
+window.DURATION = T.end;
+
+function seek(t) {
+  /* wall */
+  const wallOn = t < T.phone + .9; wall.style.display = wallOn ? '' : 'none';
+  if (wallOn) {
+    const cam = io(seg(t, T.sort, 1.3)), leave = io(seg(t, T.phone - .1, .9));
+    plane.style.transform = `translate3d(0, ${-leave * 500}px, ${lerp(lerp(420, 120, out(seg(t, 0, 2.6))), 0, cam) - leave * 900}px) rotateX(${lerp(26, 0, cam)}deg) rotateZ(${lerp(-11 + t * 1.6, 0, cam)}deg)`;
+    for (const q of tiles) {
+      const drift = (q.r % 2 ? 1 : -1) * (t * 46);
+      const gx = (q.c - (COLS - 1) / 2) * 226 + 960 - 102 + drift, gy = (q.r - (ROWS - 1) / 2) * 294 + 540 - 136;
+      const k = io(seg(t, T.sort + rnd(q.i, 1) * .45, .95));
+      const mx = 960 + (q.month - 2.5) * 285 - 102 + (rnd(q.i, 2) - .5) * 14, my = 470 + (rnd(q.i, 3) - .5) * 14;
+      q.e.style.transform = `translate3d(${lerp(gx, mx, k)}px, ${lerp(gy, my, k)}px, ${Math.sin(k * Math.PI) * 260 + k * q.depth}px) rotate(${k * (rnd(q.i, 4) - .5) * 13}deg)`;
+      q.e.style.opacity = 1 - leave;
+    }
+  }
+  show(scrim, seg(t, .3, .6) * (1 - seg(t, T.sort - .1, .4)));
+  riseText(cap1, t, .45, T.sort - .1, 0, 0, true);
+  riseText(cap2, t, T.sort + .75, T.phone - .1, 0, 0, true);
+  monthLabels.forEach((e, i) => riseText(e, t, T.sort + 1.05 + i * .05, T.phone - .1, 960 + (i - 2.5) * 285 - 130, 775));
+
+  /* phone: position (centre), scale, turn, per scene */
+  const keys = [[T.phone, 960, 1900, .40, 0, 24], [T.phone + 1.2, 960, 545, .405, 0, 0], [S0 - .75, 960, 545, .405, 0, 0], [S0 + .1, 960, 560, .5, 0, 0],
+    [T.review - .75, 960, 560, .5, 0, 0], [T.review + .15, 1400, 545, .41, -17, 3], [T.trim - .5, 1400, 545, .41, -11, 3], [T.trim + .4, 520, 420, .54, 13, 2], [T.promise - .5, 520, 380, .54, 8, 2], [T.promise + .25, 520, 1900, .5, 8, 2]];
+  let a = keys[0], b = keys[0];
+  for (let i = 0; i < keys.length - 1; i++) if (t >= keys[i][0]) { a = keys[i]; b = keys[i + 1]; }
+  if (t >= keys.at(-1)[0]) a = b = keys.at(-1);
+  const kk = a === b ? 1 : (a[0] === T.phone ? out : io)(clamp((t - a[0]) / (b[0] - a[0])));
+  const [cx, cy, sc, ry, rx] = [1, 2, 3, 4, 5].map((i) => lerp(a[i], b[i], kk));
+  const phoneOn = t >= T.phone && t < T.promise + .25;
+  room.style.display = phoneOn ? '' : 'none';
+  phone.style.transformOrigin = '540px 1200px';
+  phone.style.transform = `translate(${cx - 540}px, ${cy - 1200}px) scale(${sc}) rotateY(${ry}deg) rotateX(${rx}deg)`;
+
+  /* which capture is on the screen */
+  const vis = {}; for (const n of SHOTS) vis[n] = 0;
+  const cross = (n, at, d = .3) => { const k = io(seg(t, at, d)); if (k > 0) vis[n] = k; };
+  vis.months = 1;
+  cross('card-01', S0 - .45, .35);
+  let active = -1, wash = 0, dir = 1, kind = 'keep', prog = 0;
+  next.forEach((e) => show(e, 0)); flying.forEach((e) => show(e, 0)); orbs.forEach((e) => show(e, 0));
+  SWIPES.forEach(([s, d, dur], i) => {
+    const st = S0 + .25 + s, p = seg(t, st, dur);
+    if (t >= st + dur * .55) cross(`card-${N[i + 1]}`, st + dur * .55, .12);
+    if (p <= 0 || p >= 1) return;
+    const sgn = d === 'keep' ? 1 : -1;
+    const pull = io(clamp(p / .5)), fling = inn(clamp((p - .5) / .5));
+    const x = sgn * (pull * 330 + fling * 2300), f = flying[i], nx = next[i + 1];
+    show(f, 1); f.style.transform = `translate(${x}px, ${-Math.abs(x) * .05}px) rotate(${sgn * (pull * 7 + fling * 20)}deg)`;
+    const strength = clamp(pull * 1.1) * .55, rgb = sgn > 0 ? '0,229,160' : '255,77,109';
+    f.wash.style.background = `linear-gradient(${sgn > 0 ? 90 : 270}deg, rgba(${rgb},0), rgba(${rgb},${strength}))`;
+    show(nx, 1); const g = lerp(.95, 1, out(clamp(p * 1.4))); nx.style.transform = `translateY(${(1 - g) * 400}px) scale(${g})`; nx.wash.style.background = 'none';
+    show(orbs[i], 1);
+    active = i; dir = sgn; kind = d; wash = Math.min(clamp(pull * 1.6), 1 - clamp((p - .8) / .2));
+  });
+  for (const k in hot) { show(hot[k], active >= 0 && kind === k ? wash : 0); hot[k].style.transform = `translate(${(k === 'keep' ? 840 : 240) - 95}px, ${2033 - 95}px) scale(${lerp(.75, 1, wash)})`; }
+  /* words land on the first two swipes and answer them */
+  riseText(word.keep, t, S0 + .45, S0 + 1.45, 1330, 360); riseText(word.delete, t, S0 + 2.3, S0 + 3.25, 0, 360);
+  word.delete.style.left = '130px'; word.keep.style.left = '0px';
+
+  cross('complete', S0 + .25 + 5.62, .2);
+  cross('review', T.review - .35, .35); cross('system-confirm', T.review + 2.5, .25); cross('trashed', T.review + 3.7, .25);
+  cross('trim-open', T.trim - .2, .35);
+  riseText(capReview, t, T.review + .1, T.trim - .55, 130, 300);
+  riseText(capTrim, t, T.trim + .3, T.promise - .5, 960, 330);
+
+  /* trim: the right handle travels from the end of the strip to where the capture has it */
+  const drag = io(seg(t, T.trim + .9, 1.1)), X = lerp(TRIM.from, TRIM.to, drag);
+  const dragging = t > T.trim + .9;
+  if (dragging) vis.trim = 1;
+  shots.trim.style.clipPath = drag >= 1 ? 'none' : `path('M${X + TRIM.w} ${TRIM.y}H1080V${TRIM.y + TRIM.h}H${X + TRIM.w}Z')`;
+  show(handle, dragging && drag < 1 ? 1 : 0);
+  handle.style.cssText += `;left:${X}px;top:${TRIM.y}px;width:${TRIM.w}px;height:${TRIM.h}px;background-position:${-TRIM.to}px ${-TRIM.y}px;background-size:1080px 2400px`;
+  cross('trim-speed', T.trim + 2.5, .18); cross('trim-queued', T.trim + 3.35, .3);
+  for (const n of SHOTS) show(shots[n], vis[n]);
+
+  const tint = t < T.review - .5 ? (active >= 0 ? (dir > 0 ? '0,229,160' : '255,77,109') : '0,229,160') : t < T.trim ? '255,77,109' : '124,92,255';
+  glow.style.background = `radial-gradient(closest-side, rgba(${tint},.26), rgba(${tint},0))`;
+  glow.style.transform = `translate(${cx - 750}px, ${cy - 800}px)`;
+  show(glow, active >= 0 ? .35 + .65 * wash : .7);
+
+  /* promise */
+  lines.forEach((e, i) => riseText(e, t, T.promise + .3 + i * .5, T.name - .3, 0, 300 + i * 165, true));
+  lines[2].style.color = '#00E5A0';
+  const q = out(seg(t, T.name + .1, 1));
+  show(icon, seg(t, T.name + .1, .25)); icon.style.transform = `translate(810px, ${lerp(300, 210, q)}px) scale(${lerp(.7, 1, q)}) rotate(${lerp(-14, 0, q)}deg)`;
+  riseText(name, t, T.name + .3, 99, 0, 560, true); riseText(tag, t, T.name + .55, 99, 0, 760, true);
+}
+seek(0);
+</script>

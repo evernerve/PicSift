@@ -50,3 +50,7 @@ desktop.ini
 # --- Python ---
 __pycache__/
 /out/
+
+# --- Film sources, rebuilt by tools/film/prepare.py ---
+/tools/film/media/
+/tools/film/data.js

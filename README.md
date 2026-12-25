@@ -1,19 +1,16 @@
 <div align="center">
 
-<img src="branding/picsift_icon_512.png" width="104" alt="">
-
-# PicSift
-
-**Clean up your photo gallery one month at a time.**
-
-Swipe right to keep, left to bin, up to decide later.
-Nothing is deleted until you've reviewed the whole month and pressed the button yourself.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/hero-dark.png">
+  <img src="docs/media/hero-light.png" width="100%" alt="PicSift. Clean up your gallery, one month at a time. Three phones show the month grid, the sweep and the trim editor.">
+</picture>
 
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-00E5A0.svg)](LICENSE)
+[![Build](https://github.com/evernerve/PicSift/actions/workflows/android.yml/badge.svg)](../../actions/workflows/android.yml)
 [![Android 11+](https://img.shields.io/badge/Android-11%2B-00E5A0.svg)](#requirements)
 [![No internet permission](https://img.shields.io/badge/network-none-00E5A0.svg)](#privacy)
 
-[**Download the latest APK**](../../releases/latest) · [Privacy](#privacy) · [Build it yourself](#building-from-source)
+[**Releases**](../../releases) · [Demo](#demo) · [Privacy](#privacy) · [Build it yourself](#building-from-source)
 
 </div>
 
@@ -25,21 +22,29 @@ You have thousands of photos and you're never going to sort them, because openin
 shows you all of them at once and the task has no edge. PicSift gives it an edge: your library is
 cut into months, and a month is 150 photos, and 150 photos is four minutes.
 
-It's a rewrite of an idea [Sponge](https://prismtree.com/sponge-gallery-cleaner/) got right, with the
-three things it doesn't have — a filmstrip you can scroll back through to change your mind, a review
-screen before anything is deleted, and video trimming.
+The month-at-a-time, swipe-to-decide idea comes from
+[Sponge](https://prismtree.com/sponge-gallery-cleaner/). PicSift adds a filmstrip you can scroll back
+through to change your mind, a review screen before anything is deleted, and video trimming.
 
-<!-- SCREENSHOTS: uncomment once tools/screenshots.ps1 has been run.
-<div align="center">
-<img src="docs/screenshots/months.png" width="30%" alt="Month grid">
-<img src="docs/screenshots/sweep.png" width="30%" alt="Sweeping a month">
-<img src="docs/screenshots/summary.png" width="30%" alt="Delete review">
-</div>
--->
+## Demo
 
-> **Screenshots coming soon** — being captured on a clean device with demo images.
+<a href="docs/media/film.mp4"><img src="docs/media/sweep.webp" width="100%" alt="Cards sweep off a phone: right to keep, left to bin"></a>
+
+**[Watch the 28-second film](docs/media/film.mp4)** (1080p, 60 fps)
+
+<img src="docs/media/store/1.png" width="32%" alt="A month is a tidy size"> <img src="docs/media/store/2.png" width="32%" alt="Right keeps, left bins"> <img src="docs/media/store/3.png" width="32%" alt="Nothing goes unseen">
+<img src="docs/media/store/4.png" width="32%" alt="Trim while you tidy"> <img src="docs/media/store/5.png" width="32%" alt="Collect the keepers"> <img src="docs/media/store/6.png" width="32%" alt="No account, no uploads, no internet permission">
+
+The screens are real, captured on an Android 13 emulator with a generated sample gallery
+([credits](docs/CREDITS.md), [plain captures](docs/screenshots)). The motion between them is animated
+for the film.
 
 ## What it does
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/screens-dark.png">
+  <img src="docs/media/screens-light.png" width="100%" alt="Pick a month, sweep it, finish it, review the bin, move to trash, then on to the next month">
+</picture>
 
 **Months, not everything at once.** The home screen is a grid of months with counts, sizes and how
 far through each one you are. Finished months tick off and fade back. Sort by date, or by size when
@@ -55,17 +60,18 @@ a tick or a cross. Tap any of them to jump back and decide differently.
 one to rescue it. Only when you press *Move to Trash* does anything happen — and it goes to Android's
 own recycle bin, recoverable for 30 days, not a hard delete.
 
-**Videos play while you sweep.** They autoplay muted and loop, with sound one tap away. Trim one
-without breaking your rhythm: drag two handles over a strip of frames, confirm, and the export runs
-in the background while you carry on. You can also save any single frame as a photo.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/life-dark.png">
+  <img src="docs/media/life-light.png" width="100%" alt="Life of a photo: gallery, marked, in review, Android asks, trash. Undo, tap to keep, deny and restore lead back.">
+</picture>
 
-<!-- SCREENSHOTS: uncomment once tools/screenshots.ps1 has been run.
-<div align="center">
-<img src="docs/screenshots/video.png" width="30%" alt="Video card">
-<img src="docs/screenshots/trim.png" width="30%" alt="Trim editor">
-<img src="docs/screenshots/swipe.png" width="30%" alt="Mid-swipe">
-</div>
--->
+**Videos play while you sweep.** They autoplay muted and loop, with sound one tap away. Trim one
+without breaking your rhythm: drag two handles over a strip of frames, optionally speed it up (to 4x)
+or lower its resolution, confirm, and the export runs in the background while you carry on. You can
+also save any single frame as a photo.
+
+**Collages.** Add photos to a collage as you sweep. They are laid out without cropping and saved to
+`Pictures/PicSift`.
 
 **Photos only, videos only.** Filter the whole app to one media type when that's the job.
 
@@ -77,12 +83,21 @@ decision is written down as you make it.
 
 ## Privacy
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/privacy-dark.png">
+  <img src="docs/media/privacy-light.png" width="100%" alt="Photos move between the gallery, PicSift and the Android trash on the phone. The path to the internet is blocked: no permission.">
+</picture>
+
 PicSift **has no internet permission at all.** Not "we promise not to upload" — the app literally
 cannot open a network connection, and you can verify that in
 [`AndroidManifest.xml`](app/src/main/AndroidManifest.xml). There's no account, no analytics, no
 crash reporting, no ads.
 
-It asks for exactly one thing: permission to read your photos and videos, because that's the app.
+The build check fails if the finished APK asks for `INTERNET`. The libraries it uses add a few
+housekeeping permissions (such as reading network state and keeping a background export alive), none
+of which can send data.
+
+The only thing it asks you for: permission to read your photos and videos, because that's the app.
 Deleting goes through Android's own confirmation dialog, so the system asks you before anything
 moves — PicSift can't delete behind your back even if it wanted to.
 
@@ -93,11 +108,9 @@ deletions recoverable instead of permanent.
 
 ## Install
 
-Grab the APK from the [latest release](../../releases/latest) and open it on your phone. Android will
-ask you to allow installs from your browser or file manager the first time — that's normal for
-anything not from the Play Store.
-
-Each release includes a `.sha256` file if you want to check the download.
+There is no published release yet. Until there is, take the debug APK from the latest
+[Android CI run](../../actions/workflows/android.yml) or build it yourself. Android will ask you to
+allow installs from your browser or file manager the first time.
 
 ## Building from source
 
@@ -105,13 +118,13 @@ No Android Studio required if you just want the APK — fork the repo and GitHub
 every push. To build locally:
 
 ```bash
-git clone https://github.com/<you>/picsift.git
-cd picsift
-./gradlew assembleDebug     # or: gradle assembleDebug
+git clone https://github.com/evernerve/PicSift.git
+cd PicSift
+./gradlew testDebugUnitTest assembleDebug
 ```
 
-You'll need **JDK 17**. There's no committed Gradle wrapper, so use your own Gradle 8.14+ or let
-Android Studio generate one.
+You'll need **JDK 17** and the Android SDK (platform 36). Every push to `main` and every pull request
+is also built by GitHub Actions.
 
 Release builds work in a fork too — they come out unsigned unless you supply your own key, rather
 than failing.
@@ -126,12 +139,17 @@ fifteen-line container does the job), and a domain layer with no `android.*` imp
 that decides what happens to your files is unit-testable on the JVM.
 
 ```
-domain/     pure Kotlin: month bucketing, sweep state, trim ranges
+domain/     pure Kotlin: month bucketing, sweep state and progress, trim ranges, collage layout
 data/       MediaStore access, Room ledger, trash, frame extraction
 feature/    months · sweep · summary
 core/       design system, permissions, session settings
-work/       background trim export
+work/       background video and collage export
 ```
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/architecture-dark.png">
+  <img src="docs/media/architecture-light.png" width="100%" alt="Screens use the data layer, the data layer uses Android, and all of them use the plain Kotlin rules, which depend on nothing.">
+</picture>
 
 Some design notes, if you're curious:
 
@@ -145,6 +163,14 @@ Some design notes, if you're curious:
   dialog, and assuming otherwise would leave the app lying about what it deleted.
 - **Trim exports publish before they condemn.** The original is only marked for deletion after the
   trimmed file exists and is verifiably non-empty.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/trim-dark.png">
+  <img src="docs/media/trim-light.png" width="100%" alt="Trim sequence: record the original as kept, export to a private file, check it, publish it, and only then mark the original for review.">
+</picture>
+
+To rebuild the pictures: `docs/diagrams/render.sh` draws the diagrams, `tools/demo` captures the
+screens on an emulator, and `tools/film` turns them into the film and stills.
 
 ## Contributing
 

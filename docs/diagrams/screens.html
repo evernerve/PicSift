@@ -1,0 +1,18 @@
+<!doctype html><meta charset="utf-8"><title>Screens</title><link rel="stylesheet" href="diagram.css">
+<body data-h="980" style="height:980px">
+<!-- Sources: MainActivity.kt (routes), captures in docs/screenshots -->
+<style>.s{position:absolute;top:300px;width:228px;height:507px;border-radius:28px;background-size:cover;box-shadow:var(--shadow),0 0 0 5px #1c1c20,0 0 0 6.5px #55555e}
+.n{position:absolute;top:836px;width:228px;text-align:center;font-size:23px;font-weight:650;letter-spacing:-.02em}</style>
+<h1>One loop, a month at a time</h1>
+<p class="lead">Real screens, in the order you meet them.</p>
+<div class="s" style="left:80px;background-image:url(../screenshots/months.webp)"></div><div class="n" style="left:80px">Pick a month</div>
+<div class="s" style="left:383px;background-image:url(../screenshots/card-05.webp)"></div><div class="n" style="left:383px">Sweep it</div>
+<div class="s" style="left:686px;background-image:url(../screenshots/complete.webp)"></div><div class="n" style="left:686px">Finish it</div>
+<div class="s" style="left:989px;background-image:url(../screenshots/review.webp)"></div><div class="n" style="left:989px">Review the bin</div>
+<div class="s" style="left:1292px;background-image:url(../screenshots/trashed.webp)"></div><div class="n" style="left:1292px">Move to trash</div>
+<div class="note on a" style="left:800px;top:906px;transform:translateX(-50%);font-size:20px">on to the next month</div>
+<script src="wires.js"></script><script>
+[308,611,914,1217].forEach((x) => wire([[x+12,553],[x+63,553]]));
+wire([[1406,874],[1406,919],[920,919]], { c: 'a', arrow: false });
+wire([[680,919],[194,919],[194,876]], { c: 'a' });
+</script>

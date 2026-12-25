@@ -1,0 +1,14 @@
+@import "tokens.css";
+:root { --a: #00A878; --b: #E5405F; --tint: #00A87814; }
+[data-theme=dark] { --a: #00E5A0; --b: #FF4D6D; --tint: #00E5A012; }
+body { position: relative; width: 1600px; }
+h1 { position: absolute; left: 80px; top: 76px; }
+.lead { position: absolute; left: 80px; top: 154px; }
+.node, .note, .zone { position: absolute; }
+.node.a { box-shadow: var(--shadow), 0 0 0 3px var(--a); }
+.zone { background: var(--tint); border-radius: 36px; }
+.note { line-height: 1.35; white-space: nowrap; }
+.note.a { color: var(--a); font-weight: 600; } .note.b { color: var(--b); font-weight: 600; }
+.note.on { background: var(--bg); padding: 0 10px; }
+svg { position: absolute; left: 0; top: 0; pointer-events: none; }
+.wire.faint { stroke: var(--faint); stroke-dasharray: 2 9; }

@@ -1,0 +1,6 @@
+* { box-sizing: border-box; margin: 0; }
+body { font-family: Inter, sans-serif; font-optical-sizing: auto; -webkit-font-smoothing: antialiased; overflow: hidden; }
+h1 { font-weight: 750; letter-spacing: -.05em; line-height: .98; }
+.phone { position: absolute; width: 1080px; height: 2400px; transform-origin: 0 0; }
+.phone::before { content: ''; position: absolute; inset: -34px; border-radius: 150px; background: #1c1c20; box-shadow: 0 0 0 4px #55555e, inset 0 0 0 5px #000, 0 80px 160px #0009; }
+.phone i, .fly { position: absolute; inset: 0; border-radius: 118px; background-size: 1080px 2400px; }

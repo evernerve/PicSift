@@ -1,0 +1,23 @@
+<!doctype html><meta charset="utf-8"><title>Architecture</title><link rel="stylesheet" href="diagram.css">
+<body data-h="1000" style="height:1000px">
+<!-- Sources: package structure under app/src/main/java/com/raef/picsift, checked by its imports -->
+<h1>The rules know nothing about Android</h1>
+<p class="lead">Every layer may ask them. They depend on none, so they are tested without a phone.</p>
+<div class="node" style="left:80px;top:260px;width:380px;height:176px"><b>Screens</b><span>Months, sweep, trim and review, built with Jetpack Compose and view models.</span></div>
+<div class="node" style="left:610px;top:260px;width:380px;height:176px"><b>Data</b><span>Scans the gallery, stores decisions, requests the trash and reads video frames.</span></div>
+<div class="node" style="left:1140px;top:260px;width:380px;height:176px"><b>Android</b><span>MediaStore for photos and trash. Room (SQLite) for decisions.</span></div>
+<div class="node" style="left:1140px;top:540px;width:380px;height:130px"><b>Background jobs</b><span>Export trims and build collages</span></div>
+<div class="node a" style="left:80px;top:760px;width:1440px;height:170px"><b>Rules, in plain Kotlin</b>
+<span style="display:grid;grid-template-columns:repeat(4,1fr);gap:4px 28px;margin-top:14px"><i>Which month a photo is in</i><i>Which card comes next</i><i>How far a month is</i><i>What a trim keeps</i><i>How big an export will be</i><i>How a collage is laid out</i><i>What a filter lets through</i><i style="color:var(--a);font-weight:650">102 unit tests</i></span></div>
+<style>i{font-style:normal}</style>
+<div class="note" style="left:478px;top:328px">decide, scan</div>
+<div class="note" style="left:1008px;top:328px">read, write</div>
+<div class="note" style="left:288px;top:688px">what comes next?</div>
+<div class="note" style="left:818px;top:688px">group by month</div>
+<div class="note" style="left:1348px;top:702px">lay out a collage</div>
+<div class="note" style="left:946px;top:566px">save, mark original</div>
+<script src="wires.js"></script><script>
+wire([[460,365],[610,365]]); wire([[990,365],[1140,365]]);
+wire([[270,436],[270,760]], { c: 'a' }); wire([[800,436],[800,760]], { c: 'a' }); wire([[1330,670],[1330,760]], { c: 'a' });
+wire([[1140,605],[920,605],[920,436]]);
+</script>

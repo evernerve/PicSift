@@ -1,0 +1,25 @@
+<!doctype html><meta charset="utf-8"><title>Trimming a video</title><link rel="stylesheet" href="diagram.css">
+<body data-h="1000" style="height:1000px">
+<!-- Sources: MainActivity.kt (onConfirmTrim), work/TrimExportWorker.kt -->
+<h1>The original is marked last</h1>
+<p class="lead">If a trim fails at any point, the original video stays kept and untouched.</p>
+<style>.head{width:260px;height:76px;text-align:center;padding:22px 0}.step{width:300px;padding:16px 22px;border-radius:18px}.step b{font-size:19px}</style>
+<div class="node head" style="left:80px;top:250px"><b>You</b></div>
+<div class="node head" style="left:473px;top:250px"><b>PicSift</b></div>
+<div class="node head" style="left:866px;top:250px"><b>Background job</b></div>
+<div class="node head" style="left:1260px;top:250px"><b>Your gallery</b></div>
+<svg width="1600" height="1000"><g style="stroke:var(--line);stroke-width:2.5"><path d="M210 326V940M603 326V940M996 326V940M1390 326V940"/></g></svg>
+<div class="node step" style="left:453px;top:426px"><b>Record the original as kept</b></div>
+<div class="node step" style="left:846px;top:540px"><b>Export to a private file</b></div>
+<div class="node step" style="left:846px;top:624px"><b>Check it is not empty</b></div>
+<div class="node step a" style="left:453px;top:842px"><b>Mark the original for review</b></div>
+<div class="note" style="left:230px;top:366px">confirm the trim</div>
+<div class="note" style="left:623px;top:492px">start, and you keep swiping</div>
+<div class="note" style="left:1016px;top:722px">publish the new clip</div>
+<div class="note a" style="left:770px;top:808px">only now</div>
+<script src="wires.js"></script><script>
+wire([[210,402],[603,402]]);
+wire([[603,526],[996,526]]);
+wire([[996,758],[1390,758]]);
+wire([[996,844],[996,870],[753,870]], { c: 'a' });
+</script>

@@ -1,10 +1,8 @@
 name: Demo captures
 
-# Runs the app on an emulator with a generated gallery and captures screenshots and clips.
+# Runs the app on an emulator with a generated gallery and captures every screen.
 on:
   workflow_dispatch:
-  push:
-    paths: ['tools/demo/**', '.github/workflows/demo.yml']
 
 permissions:
   contents: read
