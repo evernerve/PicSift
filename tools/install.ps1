@@ -47,7 +47,7 @@ function Find-Adb {
     )
     foreach ($c in $candidates) { if (Test-Path $c) { return $c } }
 
-    throw "adb not found. Unzip SDK platform-tools to C:\platform-tools, or add it to PATH.."
+    throw "adb not found. Unzip SDK platform-tools to C:\platform-tools, or add it to PATH."
 }
 
 $adb = Find-Adb
