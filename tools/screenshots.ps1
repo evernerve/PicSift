@@ -35,7 +35,7 @@ function Find-Adb {
         "C:\platform-tools\adb.exe",
         "$env:USERPROFILE\platform-tools\adb.exe"
     )) { if (Test-Path $c) { return $c } }
-    throw "adb not found. See SETUP.md section 3b."
+    throw "adb not found. Unzip SDK platform-tools to C:\platform-tools, or add it to PATH."
 }
 
 $adb = Find-Adb
