@@ -158,6 +158,13 @@ def onboarding():
     shot("months")
 
 
+def home():
+    """Back to the month grid from wherever an earlier step stopped. Decisions are kept by the app."""
+    sh(f"am force-stop {PKG}")
+    sh(f"am start -W -n {ACTIVITY}")
+    time.sleep(8)
+
+
 def sweep():
     with Clip("sweep"):
         tap("^Nov 2026$", 3)
@@ -172,10 +179,13 @@ def sweep():
         for d in ("delete", "keep", "keep", "delete", "keep"):
             swipe(d)
         shot("filmstrip")
-        swipe("delete")
-        swipe("keep")
-        time.sleep(1.5)
-        shot("complete")
+        # A slow emulator drops the odd swipe, so carry on until the month really is finished.
+        for d in ("delete", "keep") * 4:
+            if any(label == "Month complete" for label, _, _ in nodes()):
+                break
+            swipe(d)
+        find("^Month complete$")
+        shot("complete", 1.5)
     with Clip("review"):
         tap("Review what gets deleted", 3)
         shot("review")
@@ -183,12 +193,12 @@ def sweep():
         shot("system-confirm")
         tap("(?i)^allow$", 4)
         shot("trashed")
-    sh("input keyevent BACK")
-    time.sleep(3)
+    home()
     shot("months-progress")
 
 
 def trim():
+    home()
     tap("^Sep 2026$", 3)
     swipe("keep", 3)
     with Clip("trim"):
@@ -214,12 +224,11 @@ def trim():
 
 
 def collage():
-    sh("input keyevent BACK")
-    time.sleep(2)
+    home()
     tap("^Oct 2026$", 3)
-    for _ in range(3):
+    for i in range(3):
         tap("⊕", 1)
-        swipe("keep")
+        swipe("keep", 2)
     shot("collage-tray")
     tap("^Create$", 6)
     made = sh("ls /sdcard/Pictures/PicSift", check=False).split()
