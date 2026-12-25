@@ -36,6 +36,9 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          # The default list includes "tools", which the SDK repository no longer serves.
+          packages: platform-tools
 
       - name: Install the compile SDK platform
         # Installed explicitly rather than relying on AGP's auto-download, which is the
