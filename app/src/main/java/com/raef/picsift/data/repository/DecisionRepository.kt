@@ -10,27 +10,12 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.time.YearMonth
 
-/** Per-month progress, as the month grid needs it. */
-data class MonthProgress(
-    val decided: Int = 0,
-    val skipped: Int = 0,
-    val pendingDelete: Int = 0,
-    val pendingDeleteBytes: Long = 0L,
-)
-
 class DecisionRepository(private val dao: DecisionDao) {
 
-    /** Keyed by the same month key the grid uses, so lookups need no conversion at the call site. */
-    fun progress(): Flow<Map<String, MonthProgress>> =
-        dao.progressByMonth().map { rows ->
-            rows.associate { row ->
-                row.yearMonth to MonthProgress(
-                    decided = row.decided,
-                    skipped = row.skipped,
-                    pendingDelete = row.pendingDelete,
-                    pendingDeleteBytes = row.pendingDeleteBytes,
-                )
-            }
+    /** Every decision, grouped by the same month key the grid uses. */
+    fun decisionsByMonth(): Flow<Map<String, Map<Long, Decision>>> =
+        dao.allFlow().map { rows ->
+            rows.groupBy { it.yearMonth }.mapValues { (_, month) -> month.toDecisionMap() }
         }
 
     /** Live decisions for one month, so the sweep screen re-derives itself as they change. */

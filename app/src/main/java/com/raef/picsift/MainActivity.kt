@@ -258,6 +258,8 @@ private fun SweepRoute(
     val collage by vm.collage.collectAsState()
     val context = LocalContext.current
 
+    LaunchedEffect(vm) { vm.reload() }
+
     BackHandler(onBack = onClose)
 
     SweepScreen(
@@ -358,6 +360,8 @@ private fun SummaryRoute(
     )
     val state by vm.state.collectAsState()
     val pendingIntent by vm.pendingIntent.collectAsState()
+
+    LaunchedEffect(vm) { vm.reload() }
 
     // The trash confirmation is a system dialog reached through an IntentSender rather than a
     // normal Activity. The result code is not consulted: a cancelled dialog can still have trashed

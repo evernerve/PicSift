@@ -40,15 +40,6 @@ data class DecisionEntity(
     val editTag: String? = null,
 )
 
-/** Per-month tallies, computed in SQL so the app never loads 14,000 rows to count them. */
-data class MonthProgressRow(
-    val yearMonth: String,
-    val decided: Int,
-    val skipped: Int,
-    val pendingDelete: Int,
-    val pendingDeleteBytes: Long,
-)
-
 @Dao
 interface DecisionDao {
 
@@ -88,27 +79,9 @@ interface DecisionDao {
     )
     suspend fun mostRecentUncommitted(yearMonth: String): DecisionEntity?
 
-    /**
-     * A SKIP deliberately does not count toward `decided`. Skipping defers a judgement rather
-     * than making one, so a month full of skips is not a finished month -- reporting it as
-     * complete would be the single most misleading thing the progress bar could do.
-     *
-     * IFNULL guards every aggregate: SUM over zero matching rows yields NULL, which Room
-     * cannot map onto a non-null Int.
-     */
-    @Query(
-        """
-        SELECT
-            yearMonth AS yearMonth,
-            IFNULL(SUM(CASE WHEN decision != 'SKIP' THEN 1 ELSE 0 END), 0) AS decided,
-            IFNULL(SUM(CASE WHEN decision  = 'SKIP' THEN 1 ELSE 0 END), 0) AS skipped,
-            IFNULL(SUM(CASE WHEN decision  = 'DELETE' AND committed = 0 THEN 1 ELSE 0 END), 0) AS pendingDelete,
-            IFNULL(SUM(CASE WHEN decision  = 'DELETE' AND committed = 0 THEN sizeBytes ELSE 0 END), 0) AS pendingDeleteBytes
-        FROM decisions
-        GROUP BY yearMonth
-        """
-    )
-    fun progressByMonth(): Flow<List<MonthProgressRow>>
+    /** The whole ledger, for the month grid. A few thousand narrow rows at most. */
+    @Query("SELECT * FROM decisions")
+    fun allFlow(): Flow<List<DecisionEntity>>
 
     @Query(
         """

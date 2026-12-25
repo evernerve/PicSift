@@ -8,7 +8,8 @@ import com.raef.picsift.core.session.SessionSettings
 import com.raef.picsift.data.repository.DecisionRepository
 import com.raef.picsift.data.repository.Gallery
 import com.raef.picsift.data.repository.MediaRepository
-import com.raef.picsift.data.repository.MonthProgress
+import com.raef.picsift.domain.MonthProgress
+import com.raef.picsift.domain.model.Decision
 import com.raef.picsift.domain.model.MediaFilter
 import com.raef.picsift.domain.model.MediaItem
 import com.raef.picsift.domain.model.MonthSort
@@ -92,15 +93,15 @@ class MonthsViewModel(
     val state: StateFlow<MonthsUiState> =
         combine(
             visibleGallery,
-            decisions.progress(),
+            decisions.decisionsByMonth(),
             combine(loading, error, showCompleted) { l, e, s -> Triple(l, e, s) },
             combine(session.filter, session.sort, session.privacy) { f, s, p -> Triple(f, s, p) },
-        ) { gallery, progress, flags, prefs ->
+        ) { gallery, ledger, flags, prefs ->
             val (loading, error, showCompleted) = flags
             val (filter, sort, privacy) = prefs
             MonthsUiState(
                 loading = loading,
-                cards = gallery.toCards(progress).sortedBy(sort),
+                cards = gallery.toCards(ledger).sortedBy(sort),
                 totalItems = gallery.totalItems,
                 totalBytes = gallery.totalBytes,
                 scanMillis = gallery.scanMillis,
@@ -151,10 +152,10 @@ class MonthsViewModel(
         )
     }
 
-    private fun Gallery.toCards(progress: Map<String, MonthProgress>): List<MonthCard> =
+    private fun Gallery.toCards(ledger: Map<String, Map<Long, Decision>>): List<MonthCard> =
         buckets.map { bucket ->
             val key = DecisionRepository.monthKey(bucket.yearMonth)
-            val p = progress[key] ?: MonthProgress()
+            val p = MonthProgress.of(itemsFor(bucket.yearMonth), ledger[key].orEmpty())
             MonthCard(
                 month = bucket.yearMonth,
                 key = key,

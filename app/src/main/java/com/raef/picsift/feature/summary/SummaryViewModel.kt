@@ -85,7 +85,11 @@ class SummaryViewModel(
             initialValue = SummaryUiState(),
         )
 
-    init {
+    /** Reads the month afresh each time the screen is opened; this view model outlives it. */
+    fun reload() {
+        if (committing.value) return
+        lastResult.value = null
+        error.value = null
         viewModelScope.launch {
             monthItems.value = media.gallery().itemsFor(month)
         }

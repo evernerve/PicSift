@@ -166,7 +166,11 @@ class SweepViewModel(
             initialValue = SweepState.Empty,
         )
 
-    init {
+    /**
+     * Reads the month afresh. Called each time the screen is opened, not once at construction: this
+     * view model outlives the screen, and the gallery or filter can change in between.
+     */
+    fun reload() {
         viewModelScope.launch {
             // Same filter the grid used. Without this, tapping a month that reads "12 videos" would
             // open a queue of two hundred photos.
