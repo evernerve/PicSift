@@ -61,6 +61,13 @@ jobs:
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
 
+      - name: The APK must not be able to use the network
+        # Checked on the built APK, because a library can add permissions the app's own manifest lacks.
+        run: |
+          AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | tail -1)
+          "$AAPT" dump permissions app/build/outputs/apk/debug/app-debug.apk | tee permissions.txt
+          ! grep -q "android.permission.INTERNET" permissions.txt
+
       - name: Rename the APK to something identifiable
         run: |
           mkdir -p artifacts
