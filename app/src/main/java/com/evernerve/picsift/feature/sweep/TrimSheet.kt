@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -406,6 +407,9 @@ private fun Scrubber(
             .clip(RoundedCornerShape(8.dp))
             .background(PicSiftColors.SurfaceHigh)
             .onSizeChanged { widthPx = it.width.toFloat().coerceAtLeast(1f) }
+            // The handles start at the screen edges, where Android would take the drag for its back
+            // gesture and leave the month.
+            .systemGestureExclusion()
             // One gesture for the whole strip rather than one per handle. Picking whichever handle
             // is nearer to the touch turns two 16dp slivers into a full-width target, and tracking
             // the finger's absolute position instead of accumulating deltas means the handle cannot

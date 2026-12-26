@@ -1,6 +1,7 @@
 package com.evernerve.picsift.feature.sweep
 
 import android.graphics.Bitmap
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -114,6 +115,12 @@ fun SweepScreen(
             trimming = false
             onCloseTrim()
         }
+    }
+
+    // Back closes the sheet first, not the whole month.
+    BackHandler(enabled = trimming) {
+        trimming = false
+        onCloseTrim()
     }
 
     Column(

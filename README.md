@@ -108,9 +108,8 @@ deletions recoverable instead of permanent.
 
 ## Install
 
-There is no published release yet. Until there is, take the debug APK from the latest
-[Android CI run](../../actions/workflows/android.yml) or build it yourself. Android will ask you to
-allow installs from your browser or file manager the first time.
+Download the APK from the [latest release](../../releases/latest) and open it on your phone. Android
+will ask you to allow installs from your browser or file manager the first time.
 
 ## Building from source
 
