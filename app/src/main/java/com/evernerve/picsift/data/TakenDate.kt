@@ -3,6 +3,8 @@ package com.evernerve.picsift.data
 import android.content.ContentResolver
 import android.media.ExifInterface
 import android.net.Uri
+import android.util.Log
+import java.io.IOException
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -16,14 +18,19 @@ import java.time.format.DateTimeFormatter
  */
 fun ContentResolver.writeTakenDate(jpeg: Uri, takenMs: Long) {
     val taken = Instant.ofEpochMilli(takenMs).atZone(ZoneId.systemDefault())
-    openFileDescriptor(jpeg, "rw")?.use { file ->
-        ExifInterface(file.fileDescriptor).apply {
-            setAttribute(
-                ExifInterface.TAG_DATETIME_ORIGINAL,
-                DateTimeFormatter.ofPattern("yyyy:MM:dd HH:mm:ss").format(taken),
-            )
-            setAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL, DateTimeFormatter.ofPattern("xxx").format(taken))
-            saveAttributes()
+    try {
+        openFileDescriptor(jpeg, "rw")?.use { file ->
+            ExifInterface(file.fileDescriptor).apply {
+                setAttribute(
+                    ExifInterface.TAG_DATETIME_ORIGINAL,
+                    DateTimeFormatter.ofPattern("yyyy:MM:dd HH:mm:ss").format(taken),
+                )
+                setAttribute(ExifInterface.TAG_OFFSET_TIME_ORIGINAL, DateTimeFormatter.ofPattern("xxx").format(taken))
+                saveAttributes()
+            }
         }
+    } catch (e: IOException) {
+        // The picture itself is fine, so a missing date is no reason to lose it.
+        Log.w("PicSift", "Could not write the taken date", e)
     }
 }

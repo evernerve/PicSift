@@ -123,9 +123,10 @@ class FrameExtractor(private val resolver: ContentResolver) {
     private fun decodeFrame(item: MediaItem, atMs: Long): Bitmap? {
         val retriever = MediaMetadataRetriever()
         return try {
-            val fd = resolver.openFileDescriptor(uriOf(item), "r")?.fileDescriptor ?: return null
-            retriever.setDataSource(fd)
-            retriever.getFrameAtTime(atMs * 1_000L, MediaMetadataRetriever.OPTION_CLOSEST)
+            resolver.openFileDescriptor(uriOf(item), "r")?.use { file ->
+                retriever.setDataSource(file.fileDescriptor)
+                retriever.getFrameAtTime(atMs * 1_000L, MediaMetadataRetriever.OPTION_CLOSEST)
+            }
         } catch (_: Exception) {
             null
         } finally {

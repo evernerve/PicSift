@@ -91,7 +91,14 @@ def open_month(name):
 
 def taken_month(pattern):
     """The month Android files a saved picture under."""
-    row = sh(f"content query --uri content://media/external/images/media --projection datetaken --where \"_display_name LIKE '{pattern}'\"")
+    for _ in range(30):
+        row = sh(f"content query --uri content://media/external/images/media --projection datetaken --where \"_display_name LIKE '{pattern}'\"")
+        if "datetaken=" in row:
+            break
+        time.sleep(3)
+    else:
+        print(sh("logcat -d | grep -iE 'picsift|MetadataRetriever|FrameDecoder|ExifInterface' | tail -80", check=False))
+        raise RuntimeError(f"no saved picture matches {pattern}")
     print("taken:", pattern, row.strip())
     return time.strftime("%Y-%m", time.gmtime(int(re.search(r"datetaken=(\d+)", row)[1]) / 1000))
 
@@ -234,7 +241,8 @@ def trim():
     shot("trim-speed")
     tap("^480p$", 2)
     shot("trim-size")
-    tap("^Save this frame as a photo$", 4)
+    tap("^Save this frame as a photo$", 1)
+    print("on screen after saving a frame:", [n[0] for n in nodes()])
     shot("trim-frame", 0)
     tap("^Save edit$", 2)
     shot("trim-queued", 0)
