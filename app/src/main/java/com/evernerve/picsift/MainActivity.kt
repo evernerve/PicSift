@@ -363,7 +363,7 @@ private fun SweepRoute(
                     sourceHeight = confirmation.item.height,
                 ).targetHeightOrNull() ?: 0,
             )
-            vm.noticeTrimQueued(confirmation.speed != 1f)
+            vm.noticeTrimQueued()
         },
         collage = collage,
         onToggleCollage = { item ->

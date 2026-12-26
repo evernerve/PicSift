@@ -69,6 +69,29 @@ def tap(pattern, wait=1.5):
     time.sleep(wait)
 
 
+def open_month(name):
+    """From the grid, scrolling down to the month if it is not on screen."""
+    for _ in range(4):
+        try:
+            x, y = find(f"^{name}", tries=1)
+            if y < 2200:
+                sh(f"input tap {x} {y}")
+                time.sleep(3)
+                return
+        except RuntimeError:
+            pass
+        sh("input swipe 540 1900 540 1100 500")
+        time.sleep(1.5)
+    raise RuntimeError(f"no month {name}")
+
+
+def taken_month(pattern):
+    """The month Android files a saved picture under."""
+    row = sh(f"content query --uri content://media/external/images/media --projection datetaken --where \"_display_name LIKE '{pattern}'\"")
+    print("taken:", pattern, row.strip())
+    return time.strftime("%Y-%m", time.gmtime(int(re.search(r"datetaken=(\d+)", row)[1]) / 1000))
+
+
 def shot(name, wait=0.8):
     time.sleep(wait)
     (OUT / f"{name}.png").write_bytes(adb("exec-out", "screencap", "-p", binary=True))
@@ -159,7 +182,7 @@ def position():
 
 
 def sweep():
-    tap("^November", 4)
+    open_month("November")
     held_drag_at = {3: ("swipe-keep", 900, 1100), 5: ("swipe-delete", 180, 1100), 7: ("swipe-skip", 540, 700)}
     plan = ["keep", "keep", "delete", "keep", "delete", "keep", "keep", "delete", "keep", "delete"]
     for number, decision in enumerate(plan, start=1):
@@ -179,7 +202,7 @@ def sweep():
     shot("review-large", 1.5)
     tap("^Close$")
     sh(f"input tap {x} {y + 330}")
-    shot("review-kept", 0)
+    shot("review-kept", 1)
     tap("^Undo$")
     tap(r"^Move \d+ to trash", 3)
     shot("system-confirm")
@@ -193,7 +216,7 @@ def sweep():
 
 def trim():
     home()
-    tap("^September", 3)
+    open_month("September")
     swipe("keep", 3)
     tap("^Trim video$", 4)
     _, y = find("^(Pause|Play)$")
@@ -208,7 +231,7 @@ def trim():
     tap("^480p$", 2)
     shot("trim-size")
     tap("^Save this frame as a photo$", 4)
-    print("frame:", sh("ls /sdcard/Pictures/PicSift", check=False).strip())
+    shot("trim-frame", 0)
     tap("^Save edit$", 2)
     shot("trim-queued", 0)
     for _ in range(60):
@@ -218,6 +241,8 @@ def trim():
             adb("pull", f"/sdcard/Movies/PicSift/{made.splitlines()[-1]}", "/tmp/trimmed.mp4")
             print("PROBE", subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration,size:stream=width,height", "-of",
                                            "csv=p=0", "/tmp/trimmed.mp4"], capture_output=True, text=True).stdout)
+            if taken_month("%frame%") != "2026-09":
+                raise RuntimeError("the saved frame is filed under the wrong month")
             return
         time.sleep(3)
     raise RuntimeError("no trimmed file appeared in Movies/PicSift")
@@ -225,7 +250,7 @@ def trim():
 
 def collage():
     home()
-    tap("^October", 3)
+    open_month("October")
     for number in range(1, 4):
         tap("^Add to collage$", 1.5)
         for _ in range(4):
@@ -234,17 +259,19 @@ def collage():
                 break
     shot("collage-tray")
     tap("^Create collage", 10)
-    made = sh("ls /sdcard/Pictures/PicSift", check=False).split()
+    made = [f for f in sh("ls /sdcard/Pictures/PicSift", check=False).split() if "collage" in f]
     if not made:
         raise RuntimeError("no collage in Pictures/PicSift")
     adb("pull", f"/sdcard/Pictures/PicSift/{made[-1]}", str(OUT / "collage-output.jpg"))
     print("collage:", made[-1])
+    if taken_month("%collage%") != "2026-10":
+        raise RuntimeError("the collage is filed under the wrong month")
 
 
 def buttons():
     """The same decisions without a gesture: each button moves the card, undo brings it back."""
     home()
-    tap("^August", 3)
+    open_month("August")
     for button in ("^Keep$", "^Delete$", "^Decide later$"):
         tap(button, 2)
     if position() != 4:

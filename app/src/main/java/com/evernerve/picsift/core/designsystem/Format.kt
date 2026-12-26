@@ -17,6 +17,9 @@ fun formatBytes(bytes: Long): String = when {
     else -> "$bytes B"
 }
 
+/** "1 item", "12 items". */
+fun itemCount(count: Int): String = if (count == 1) "1 item" else "$count items"
+
 /** "November", or "Undated". */
 fun YearMonth?.monthName(): String =
     this?.month?.getDisplayName(TextStyle.FULL_STANDALONE, Locale.getDefault())

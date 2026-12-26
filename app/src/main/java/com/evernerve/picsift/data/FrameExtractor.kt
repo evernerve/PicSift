@@ -97,6 +97,7 @@ class FrameExtractor(private val resolver: ContentResolver) {
                     throw IOException("JPEG compression failed")
                 }
             } ?: throw IOException("Could not open the output stream")
+            item.dateTakenMs?.let { resolver.writeTakenDate(target, it) }
 
             resolver.update(
                 target,

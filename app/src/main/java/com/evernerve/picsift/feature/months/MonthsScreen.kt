@@ -60,6 +60,7 @@ import com.evernerve.picsift.core.designsystem.RoundButton
 import com.evernerve.picsift.core.designsystem.SegmentedControl
 import com.evernerve.picsift.core.designsystem.Spacing
 import com.evernerve.picsift.core.designsystem.formatBytes
+import com.evernerve.picsift.core.designsystem.itemCount
 import com.evernerve.picsift.core.designsystem.monthAndYear
 import com.evernerve.picsift.core.designsystem.monthName
 import com.evernerve.picsift.core.designsystem.pressable
@@ -232,7 +233,7 @@ private fun Header(
                 Text(
                     text = when {
                         state.loading && state.cards.isEmpty() -> "Looking through your gallery"
-                        state.completedCount == 0 -> "${state.totalItems} items, ${formatBytes(state.totalBytes)}"
+                        state.completedCount == 0 -> "${itemCount(state.totalItems)}, ${formatBytes(state.totalBytes)}"
                         else -> "${(state.overallProgress * 100).roundToInt()}% sifted, " +
                             "${state.completedCount} of ${state.cards.size} months done"
                     },
@@ -274,7 +275,7 @@ private fun NextUpCard(card: MonthCard, privacy: Boolean, onClick: () -> Unit) {
                     text = when {
                         card.isComplete -> "${card.pendingDelete} to delete  ·  ${formatBytes(card.pendingDeleteBytes)}"
                         card.isStarted -> "${card.remaining} of ${card.totalCount} left"
-                        else -> "${card.totalCount} items  ·  ${formatBytes(card.totalBytes)}"
+                        else -> "${itemCount(card.totalCount)}  ·  ${formatBytes(card.totalBytes)}"
                     },
                     style = MaterialTheme.typography.labelLarge,
                     color = PicSiftColors.Paper.copy(alpha = 0.78f),
@@ -371,7 +372,7 @@ private fun MonthTile(card: MonthCard, label: String, privacy: Boolean, onClick:
                 text = if (card.isStarted && !card.isComplete) {
                     "${card.remaining} of ${card.totalCount} left"
                 } else {
-                    "${card.totalCount} items  ·  ${formatBytes(card.totalBytes)}"
+                    "${itemCount(card.totalCount)}  ·  ${formatBytes(card.totalBytes)}"
                 },
                 style = MaterialTheme.typography.labelMedium,
                 color = PicSiftColors.Paper.copy(alpha = 0.72f),
@@ -417,8 +418,8 @@ private fun PhotoPanel(
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        0.38f to Color.Transparent,
-                        0.72f to PicSiftColors.Surface.copy(alpha = 0.45f),
+                        0.35f to Color.Transparent,
+                        0.68f to PicSiftColors.Surface.copy(alpha = 0.5f),
                         1f to PicSiftColors.Surface.copy(alpha = 0.86f),
                     )
                 ),

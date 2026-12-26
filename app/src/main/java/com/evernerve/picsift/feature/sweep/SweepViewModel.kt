@@ -60,7 +60,7 @@ class SweepViewModel(
         if (item.type != MediaType.IMAGE) return
         if (_collage.value.any { it.id == item.id }) return
         _collage.value = _collage.value + item
-        showNotice("Added to collage (${_collage.value.size})")
+        showNotice("Added to the collage")
     }
 
     fun removeFromCollage(id: Long) {
@@ -72,7 +72,7 @@ class SweepViewModel(
     }
 
     fun noticeCollageQueued(count: Int) {
-        showNotice("Building a collage from $count photos — it'll appear in your gallery shortly")
+        showNotice("Your collage of $count photos will be in the gallery shortly.")
     }
 
     /** Number of frames behind the scrubber. Twelve reads clearly at phone width. */
@@ -107,17 +107,9 @@ class SweepViewModel(
      *
      * Tracking real export progress would mean observing WorkManager and plumbing per-job state into
      * this screen. That is worth doing, but a fabricated spinner would be worse than a clear
-     * sentence — and the trimmed clip genuinely does surface by itself, in the month's review pile.
+     * sentence — and the edited clip genuinely does surface by itself, in its own month.
      */
-    fun noticeTrimQueued(spedUp: Boolean) {
-        showNotice(
-            if (spedUp) {
-                "Kept. Re-encoding in the background — it'll appear in your gallery shortly"
-            } else {
-                "Kept. Trimming in the background — the result appears in this month's review"
-            }
-        )
-    }
+    fun noticeTrimQueued() = showNotice("Kept. The edited video will be in your gallery shortly.")
 
     private fun showNotice(text: String) {
         noticeJob?.cancel()
@@ -233,7 +225,7 @@ class SweepViewModel(
             optimistic.value = emptyMap()
             focusedId.value = null
             _collage.value = emptyList()
-            showNotice("Month reset — everything is up for review again")
+            showNotice("This month starts over.")
         }
     }
 

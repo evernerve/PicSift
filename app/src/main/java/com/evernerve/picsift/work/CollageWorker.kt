@@ -17,6 +17,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.evernerve.picsift.PicSiftApp
+import com.evernerve.picsift.data.writeTakenDate
 import com.evernerve.picsift.domain.CollagePlanner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -165,6 +166,7 @@ class CollageWorker(
                     throw IllegalStateException("JPEG compression failed")
                 }
             } ?: throw IllegalStateException("Could not open the output stream")
+            dateTakenMs?.let { resolver.writeTakenDate(target, it) }
 
             resolver.update(
                 target,
