@@ -17,8 +17,8 @@ enum class MediaFilter(val label: String) {
 /** How the month grid is ordered. */
 enum class MonthSort(val label: String) {
     /** Newest month first — the default, because recent clutter is what people came to clear. */
-    NEWEST("Recent"),
+    NEWEST("Newest first"),
 
     /** Biggest month first — for when the goal is reclaiming space rather than tidying. */
-    LARGEST("Size"),
+    LARGEST("Largest first"),
 }

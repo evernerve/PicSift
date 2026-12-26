@@ -17,10 +17,10 @@ enum class Decision { KEEP, DELETE, SKIP }
  * alternative to it. A trimmed clip is still kept — the edit says *how*, and collapsing the two
  * would make "kept" and "kept but shortened" mutually exclusive states.
  */
-enum class EditKind(val label: String, val glyph: String) {
-    TRIM("Trimmed", "✂"),
-    SPEED("Sped up", "»"),
-    TRIM_AND_SPEED("Trimmed & sped up", "✂»"),
+enum class EditKind(val label: String) {
+    TRIM("Trimmed"),
+    SPEED("Sped up"),
+    TRIM_AND_SPEED("Trimmed and sped up"),
     ;
 
     companion object {

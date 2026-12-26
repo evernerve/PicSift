@@ -1,11 +1,8 @@
 package com.evernerve.picsift.feature.sweep
 
 import android.graphics.Bitmap
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.horizontalDrag
@@ -19,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.systemGestureExclusion
@@ -37,7 +33,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -47,9 +42,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.media3.exoplayer.ExoPlayer
-import com.evernerve.picsift.core.designsystem.Motion
+import com.evernerve.picsift.core.designsystem.Corner
+import com.evernerve.picsift.core.designsystem.MainButton
 import com.evernerve.picsift.core.designsystem.PicSiftColors
+import com.evernerve.picsift.core.designsystem.PicSiftIcons
+import com.evernerve.picsift.core.designsystem.RoundButton
+import com.evernerve.picsift.core.designsystem.SegmentedControl
 import com.evernerve.picsift.core.designsystem.Spacing
+import com.evernerve.picsift.core.designsystem.ToggleRow
+import com.evernerve.picsift.core.designsystem.formatBytes
 import com.evernerve.picsift.domain.TrimRange
 import com.evernerve.picsift.domain.VideoExportPlan
 import com.evernerve.picsift.domain.model.MediaItem
@@ -94,9 +95,10 @@ fun TrimSheet(
     player: ExoPlayer,
     strip: List<Bitmap>,
     onGrabFrame: (Long) -> Unit,
-    notice: String?,
     onConfirm: (TrimConfirmation) -> Unit,
     onDismiss: () -> Unit,
+    /** Space the navigation bar takes at the foot of the screen. */
+    bottomInset: Dp,
 ) {
     val duration = item.durationMs ?: 0L
     var range by remember(item.id) { mutableStateOf(TrimRange.full(duration)) }
@@ -106,7 +108,6 @@ fun TrimSheet(
     var replaceOriginal by remember { mutableStateOf(true) }
     var speed by remember(item.id) { mutableFloatStateOf(1f) }
     var targetShortSide by remember(item.id) { mutableStateOf<Int?>(null) }
-    var resolutionOpen by remember(item.id) { mutableStateOf(false) }
 
     val plan = VideoExportPlan(
         range = range,
@@ -163,204 +164,164 @@ fun TrimSheet(
         }
     }
 
-    Box(
+    Column(
         Modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(topStart = Corner.sheet, topEnd = Corner.sheet))
             .background(PicSiftColors.SurfaceContainer)
-            .padding(Spacing.md),
+            .padding(start = 20.dp, end = 20.dp, top = Spacing.md, bottom = bottomInset + Spacing.md),
     ) {
-        Column {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = "TRIM",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = PicSiftColors.Trim,
-                    fontWeight = FontWeight.Bold,
-                )
-                Spacer(Modifier.width(Spacing.sm))
-                // Position against total length, the readout you want while scrubbing.
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            RoundButton(
+                icon = if (playing) PicSiftIcons.Pause else PicSiftIcons.Play,
+                description = if (playing) "Pause" else "Play",
+                onClick = {
+                    playing = !playing
+                    if (playing) player.play() else player.pause()
+                },
+            )
+            // Position against total length, the readout you want while scrubbing.
+            Row(Modifier.weight(1f).padding(start = Spacing.xs)) {
                 Text(
                     text = formatTime(playheadMs),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = PicSiftColors.OnSurface,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                    color = PicSiftColors.Paper,
+                    modifier = Modifier.alignByBaseline(),
                 )
                 Text(
                     text = " / ${formatTime(duration)}",
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelMedium,
                     color = PicSiftColors.OnSurfaceVariant,
-                )
-                Spacer(Modifier.width(Spacing.sm))
-                Box(
-                    Modifier
-                        .size(30.dp)
-                        .clip(RoundedCornerShape(15.dp))
-                        .background(PicSiftColors.SurfaceHigh)
-                        .clickable {
-                            playing = !playing
-                            if (playing) player.play() else player.pause()
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = if (playing) "❚❚" else "▶",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = PicSiftColors.Accent,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-
-                Spacer(Modifier.weight(1f))
-                Text(
-                    text = "✕",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = PicSiftColors.OnSurfaceVariant,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable(onClick = onDismiss)
-                        .padding(horizontal = Spacing.sm, vertical = 2.dp),
+                    modifier = Modifier.alignByBaseline(),
                 )
             }
+            RoundButton(PicSiftIcons.Frame, "Save this frame as a photo", { onGrabFrame(player.currentPosition) })
+            RoundButton(PicSiftIcons.Close, "Close the editor", onDismiss)
+        }
 
-            Spacer(Modifier.height(Spacing.sm))
-
-            Scrubber(
-                strip = strip,
-                range = range,
-                playheadFraction = if (duration > 0L) playheadMs.toFloat() / duration else 0f,
-                activeHandleStart = activeHandle,
-                onSeek = { fraction ->
-                    // Scrubbing pauses, the way dragging a handle does. Playback resuming under your
-                    // finger while you are trying to find a frame is fighting you.
-                    player.pause()
-                    playing = false
-                    player.seekTo((fraction.coerceIn(0f, 1f) * duration).toLong())
-                },
-                onScrub = { fraction, movingStart, isDragging ->
-                    val atMs = (fraction.coerceIn(0f, 1f) * duration).toLong()
-                    val next = if (movingStart) {
-                        TrimRange.of(atMs, range.endMs, duration, movingStart = true)
-                    } else {
-                        TrimRange.of(range.startMs, atMs, duration, movingStart = false)
-                    }
-                    range = next
-                    dragging = isDragging
-                    activeHandle = if (isDragging) movingStart else null
-                    if (isDragging) {
-                        // Live seek: the handle you are holding shows the exact frame it has landed
-                        // on, so you can see where the dead air ends instead of scrubbing blind.
-                        player.pause()
-                        player.seekTo(if (movingStart) next.startMs else next.endMs)
-                    }
-                },
-            )
-
-            Spacer(Modifier.height(Spacing.sm))
-            // The selection itself, moved below the scrubber now that the header carries the
-            // playhead. It reads better directly under the thing it describes anyway.
-            Text(
-                text = "${formatTime(range.startMs)} → ${formatTime(range.endMs)}" +
-                    "  ·  keeps ${formatTime(range.selectedMs)}",
-                style = MaterialTheme.typography.labelSmall,
-                color = PicSiftColors.Trim,
-                fontWeight = FontWeight.SemiBold,
-            )
-
-            Spacer(Modifier.height(Spacing.sm))
-            SpeedRow(selected = speed, onSelect = { speed = it })
-
-            Spacer(Modifier.height(Spacing.xs))
-            ResolutionPicker(
-                item = item,
-                plan = plan,
-                expanded = resolutionOpen,
-                onToggleExpanded = { resolutionOpen = !resolutionOpen },
-                onSelect = {
-                    targetShortSide = it
-                    resolutionOpen = false
-                },
-            )
-
-            Spacer(Modifier.height(Spacing.xs))
-            Text(
-                text = estimateLine(plan),
-                style = MaterialTheme.typography.labelSmall,
-                color = if (range.isWholeClip && speed == 1f) {
-                    PicSiftColors.OnSurfaceVariant
+        Spacer(Modifier.height(Spacing.md))
+        Scrubber(
+            strip = strip,
+            range = range,
+            playheadFraction = if (duration > 0L) playheadMs.toFloat() / duration else 0f,
+            activeHandleStart = activeHandle,
+            onSeek = { fraction ->
+                // Scrubbing pauses, the way dragging a handle does. Playback resuming under your
+                // finger while you are trying to find a frame is fighting you.
+                player.pause()
+                playing = false
+                player.seekTo((fraction.coerceIn(0f, 1f) * duration).toLong())
+            },
+            onScrub = { fraction, movingStart, isDragging ->
+                val atMs = (fraction.coerceIn(0f, 1f) * duration).toLong()
+                val next = if (movingStart) {
+                    TrimRange.of(atMs, range.endMs, duration, movingStart = true)
                 } else {
-                    PicSiftColors.Accent
-                },
-            )
-
-            if (notice != null) {
-                Spacer(Modifier.height(Spacing.xs))
-                Text(
-                    text = notice,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = PicSiftColors.Accent,
-                )
-            }
-
-            Spacer(Modifier.height(Spacing.sm))
-            Row(
-                Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable { replaceOriginal = !replaceOriginal }
-                    .padding(vertical = Spacing.xs, horizontal = Spacing.xs),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    Modifier
-                        .size(16.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(
-                            if (replaceOriginal) PicSiftColors.Delete else PicSiftColors.SurfaceHigh
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (replaceOriginal) {
-                        Text(
-                            "✓",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = PicSiftColors.Surface,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
+                    TrimRange.of(range.startMs, atMs, duration, movingStart = false)
                 }
-                Spacer(Modifier.width(Spacing.sm))
-                Text(
-                    text = "Mark the original for deletion once the trim succeeds",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = PicSiftColors.OnSurfaceVariant,
-                )
-            }
+                range = next
+                dragging = isDragging
+                activeHandle = if (isDragging) movingStart else null
+                if (isDragging) {
+                    // Live seek: the handle you are holding shows the exact frame it has landed
+                    // on, so you can see where the dead air ends instead of scrubbing blind.
+                    player.pause()
+                    player.seekTo(if (movingStart) next.startMs else next.endMs)
+                }
+            },
+        )
 
+        Spacer(Modifier.height(Spacing.md))
+        SettingRow("Speed") {
+            SegmentedControl(
+                options = SPEED_OPTIONS.map(::formatSpeed),
+                selectedIndex = SPEED_OPTIONS.indexOf(speed),
+                onSelect = { speed = SPEED_OPTIONS[it] },
+                thumb = PicSiftColors.Trim,
+                selectedText = PicSiftColors.Ink,
+            )
+        }
+
+        // Only sizes that would shrink this clip, and nothing at all for one that is already small.
+        val sizes = remember(item.id) { VideoExportPlan.optionsFor(item.width, item.height) }
+        if (sizes.isNotEmpty()) {
             Spacer(Modifier.height(Spacing.sm))
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                SheetButton(
-                    label = "Save frame",
-                    color = PicSiftColors.Accent,
-                    filled = false,
-                    modifier = Modifier.weight(1f),
-                ) { onGrabFrame(player.currentPosition) }
-
-                val confirmation =
-                    TrimConfirmation(item, range, replaceOriginal, speed, targetShortSide)
-                SheetButton(
-                    label = when {
-                        !confirmation.changesAnything -> "No changes yet"
-                        plan.trimsAnything -> "Save edit in background"
-                        plan.changesSpeed && plan.changesResolution -> "Speed up and shrink"
-                        plan.changesSpeed -> "Speed up in background"
-                        else -> "Shrink in background"
-                    },
-                    color = PicSiftColors.Trim,
-                    filled = true,
-                    enabled = confirmation.changesAnything,
-                    modifier = Modifier.weight(1.4f),
-                ) { onConfirm(confirmation) }
+            SettingRow("Size") {
+                SegmentedControl(
+                    options = listOf("${minOf(item.width, item.height)}p") + sizes.map { "${it}p" },
+                    selectedIndex = targetShortSide?.let { sizes.indexOf(it) + 1 } ?: 0,
+                    onSelect = { targetShortSide = sizes.getOrNull(it - 1) },
+                    thumb = PicSiftColors.Trim,
+                    selectedText = PicSiftColors.Ink,
+                )
             }
         }
+
+        Spacer(Modifier.height(Spacing.xs))
+        ToggleRow(
+            // Marked, not deleted: it goes through the same review as everything else, and only once
+            // the new file exists.
+            label = "Mark the original to delete",
+            checked = replaceOriginal,
+            onToggle = { replaceOriginal = !replaceOriginal },
+            onColor = PicSiftColors.Delete,
+        )
+
+        Spacer(Modifier.height(Spacing.sm))
+        val confirmation = TrimConfirmation(item, range, replaceOriginal, speed, targetShortSide)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Outcome(plan, item, Modifier.weight(1f))
+            MainButton(
+                label = "Save edit",
+                onClick = { onConfirm(confirmation) },
+                enabled = confirmation.changesAnything,
+                color = PicSiftColors.Trim,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingRow(label: String, control: @Composable () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            label,
+            style = MaterialTheme.typography.labelLarge,
+            color = PicSiftColors.OnSurfaceVariant,
+            modifier = Modifier.width(64.dp),
+        )
+        control()
+    }
+}
+
+/**
+ * What the edit leaves you with, next to what you have now.
+ *
+ * Sizes are approximations and say so. Bitrate does not track pixel count exactly, and an encoder
+ * spends proportionally more on a small frame — quoting an exact figure would be a number the app
+ * cannot honour, and one wrong estimate teaches people to ignore every estimate afterwards.
+ */
+@Composable
+private fun Outcome(plan: VideoExportPlan, item: MediaItem, modifier: Modifier) {
+    val before = "${formatTime(item.durationMs ?: 0L)}, ${formatBytes(item.sizeBytes)}"
+    Column(modifier) {
+        Text(
+            text = if (plan.changesAnything) {
+                "${formatTime(plan.keptMs)}, about ${formatBytes(plan.estimatedBytes)}"
+            } else {
+                before
+            },
+            style = MaterialTheme.typography.labelLarge,
+            color = PicSiftColors.Paper,
+        )
+        Text(
+            text = if (plan.changesAnything) "instead of $before" else "Drag an end to cut",
+            style = MaterialTheme.typography.labelSmall,
+            color = PicSiftColors.OnSurfaceVariant,
+        )
     }
 }
 
@@ -382,7 +343,7 @@ private fun Scrubber(
 ) {
     var widthPx by remember { mutableFloatStateOf(1f) }
     val density = LocalDensity.current
-    val handleWidth = 16.dp
+    val handleWidth = 18.dp
     val handleWidthPx = with(density) { handleWidth.toPx() }
 
     // Read through rememberUpdatedState inside the gesture. This is the whole reason the handles
@@ -403,15 +364,15 @@ private fun Scrubber(
     Box(
         Modifier
             .fillMaxWidth()
-            .height(56.dp)
-            .clip(RoundedCornerShape(8.dp))
+            .height(64.dp)
+            .clip(RoundedCornerShape(Corner.small))
             .background(PicSiftColors.SurfaceHigh)
             .onSizeChanged { widthPx = it.width.toFloat().coerceAtLeast(1f) }
             // The handles start at the screen edges, where Android would take the drag for its back
             // gesture and leave the month.
             .systemGestureExclusion()
             // One gesture for the whole strip rather than one per handle. Picking whichever handle
-            // is nearer to the touch turns two 16dp slivers into a full-width target, and tracking
+            // is nearer to the touch turns two 18dp slivers into a full-width target, and tracking
             // the finger's absolute position instead of accumulating deltas means the handle cannot
             // drift out of step with where you are actually touching.
             .pointerInput(Unit) {
@@ -502,7 +463,7 @@ private fun Scrubber(
                 .width(3.dp)
                 .fillMaxHeight()
                 .clip(RoundedCornerShape(2.dp))
-                .background(PicSiftColors.OnSurface.copy(alpha = 0.9f)),
+                .background(PicSiftColors.Paper),
         )
 
         // Handles are purely visual: the gesture lives on the parent, so these need no pointer
@@ -562,8 +523,8 @@ private fun Handle(offsetPx: Float, width: Dp, active: Boolean) {
             // This is why they looked rectangular once moved: the only rounding came from the
             // scrubber's own rounded clip, so a handle appeared rounded at the extreme ends and
             // squared off everywhere in between. Its own clip makes it consistent at every position.
-            .clip(RoundedCornerShape(7.dp))
-            .background(if (active) PicSiftColors.Accent else PicSiftColors.Trim),
+            .clip(RoundedCornerShape(9.dp))
+            .background(if (active) PicSiftColors.Paper else PicSiftColors.Trim),
         contentAlignment = Alignment.Center,
     ) {
         // A grip mark, so the bar reads as something you grab rather than a divider.
@@ -572,248 +533,6 @@ private fun Handle(offsetPx: Float, width: Dp, active: Boolean) {
                 .width(2.dp)
                 .height(if (active) 26.dp else 20.dp)
                 .background(PicSiftColors.Surface.copy(alpha = 0.85f)),
-        )
-    }
-}
-
-/**
- * Playback speed, offered alongside trimming rather than instead of it.
- *
- * Cutting and speeding up solve different problems with the same footage: a trim removes the part
- * you do not want, speed keeps all of it but stops it outstaying its welcome. A two-minute clip of
- * something slow is often worth keeping at 3x and worth nothing at 1x. They combine freely.
- */
-@Composable
-private fun SpeedRow(selected: Float, onSelect: (Float) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-        Text(
-            text = "SPEED",
-            style = MaterialTheme.typography.labelSmall,
-            color = PicSiftColors.OnSurfaceVariant,
-            modifier = Modifier.align(Alignment.CenterVertically).padding(end = Spacing.xs),
-        )
-        SPEED_OPTIONS.forEach { option ->
-            val isSelected = option == selected
-            val bg by animateColorAsState(
-                targetValue = if (isSelected) PicSiftColors.Trim else PicSiftColors.SurfaceHigh,
-                animationSpec = Motion.quick(),
-                label = "speedBg",
-            )
-            val fg by animateColorAsState(
-                targetValue = if (isSelected) PicSiftColors.Surface else PicSiftColors.OnSurfaceVariant,
-                animationSpec = Motion.quick(),
-                label = "speedFg",
-            )
-            Box(
-                Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(bg)
-                    .clickable { onSelect(option) }
-                    .padding(vertical = 7.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = if (option == 1f) "1x" else formatSpeed(option),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = fg,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun SheetButton(
-    label: String,
-    color: Color,
-    filled: Boolean,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    onClick: () -> Unit,
-) {
-    // Explicit colours rather than a blanket alpha.
-    //
-    // The previous version drove opacity from an animating scale value, which made the enabled state
-    // depend on an animation having settled. Disabled-ness is a colour, not a transparency: a solid
-    // fill is unambiguously visible the instant it becomes available, with nothing to wait on.
-    val background by animateColorAsState(
-        targetValue = when {
-            !enabled -> PicSiftColors.SurfaceHigh
-            filled -> color
-            else -> PicSiftColors.SurfaceHigh
-        },
-        animationSpec = Motion.quick(),
-        label = "sheetButtonBg",
-    )
-    val foreground by animateColorAsState(
-        targetValue = when {
-            !enabled -> PicSiftColors.OnSurfaceVariant
-            filled -> PicSiftColors.Surface
-            else -> color
-        },
-        animationSpec = Motion.quick(),
-        label = "sheetButtonFg",
-    )
-
-    Box(
-        modifier
-            .height(48.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(background)
-            // An outline as well as a fill, so the button has an edge even against a dark sheet.
-            .border(1.dp, if (enabled) foreground.copy(alpha = 0.35f) else PicSiftColors.Outline, RoundedCornerShape(12.dp))
-            .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = foreground,
-            fontWeight = FontWeight.Bold,
-        )
-    }
-}
-
-/**
- * One line describing the whole edit and what it costs.
- *
- * Sizes are approximations and say so. Bitrate does not track pixel count exactly, and an encoder
- * spends proportionally more on a small frame — quoting an exact figure would be a number the app
- * cannot honour, and one wrong estimate teaches people to ignore every estimate afterwards.
- */
-private fun estimateLine(plan: VideoExportPlan): String {
-    if (!plan.changesAnything) return "Drag the handles, or pick a speed or size."
-
-    val parts = buildList {
-        if (plan.trimsAnything) add("cuts to ${formatTime(plan.keptMs)}")
-        if (plan.changesSpeed) add("at ${formatSpeed(plan.speed)}")
-        if (plan.changesResolution) add("${plan.targetShortSide}p")
-    }
-
-    val reEncodes = plan.changesSpeed || plan.changesResolution
-    val tail = if (reEncodes) " · re-encodes, so give it a moment" else ""
-    return parts.joinToString(" · ").replaceFirstChar { it.uppercase() } +
-        " · saves roughly ${formatBytes(plan.savedBytes)}$tail"
-}
-
-/**
- * Output resolution, as an expanding list rather than a row of chips.
- *
- * Each option carries its own estimated size, because "720p" on its own does not answer the question
- * anyone is actually asking — which is whether the saving is worth the wait and the lost detail.
- * Collapsed by default: most exports do not touch resolution, and a permanently open list of four
- * options would dominate a sheet that already has a scrubber and a speed row.
- */
-@Composable
-private fun ResolutionPicker(
-    item: MediaItem,
-    plan: VideoExportPlan,
-    expanded: Boolean,
-    onToggleExpanded: () -> Unit,
-    onSelect: (Int?) -> Unit,
-) {
-    val options = remember(item.id) { VideoExportPlan.optionsFor(item.width, item.height) }
-
-    // Nothing to offer for an already-small clip, and an empty control is worse than no control.
-    if (options.isEmpty()) return
-
-    val sourceLabel = remember(item.id) {
-        val short = minOf(item.width, item.height)
-        if (short > 0) "${short}p" else "original"
-    }
-
-    Column {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
-                .background(PicSiftColors.SurfaceHigh)
-                .clickable(onClick = onToggleExpanded)
-                .padding(horizontal = Spacing.sm, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "SIZE",
-                style = MaterialTheme.typography.labelSmall,
-                color = PicSiftColors.OnSurfaceVariant,
-                fontWeight = FontWeight.Bold,
-            )
-            Spacer(Modifier.width(Spacing.sm))
-            Text(
-                text = plan.targetShortSide?.let { "${it}p" } ?: "$sourceLabel (original)",
-                style = MaterialTheme.typography.labelSmall,
-                color = if (plan.changesResolution) PicSiftColors.Trim else PicSiftColors.OnSurface,
-                fontWeight = FontWeight.Bold,
-            )
-            Spacer(Modifier.weight(1f))
-            Text(
-                text = if (expanded) "▲" else "▼",
-                style = MaterialTheme.typography.labelSmall,
-                color = PicSiftColors.OnSurfaceVariant,
-            )
-        }
-
-        if (expanded) {
-            Spacer(Modifier.height(Spacing.xs))
-            ResolutionRow(
-                label = "$sourceLabel — original",
-                size = formatBytes(plan.copy(targetShortSide = null).estimatedBytes),
-                selected = plan.targetShortSide == null,
-                onClick = { onSelect(null) },
-            )
-            options.forEach { target ->
-                Spacer(Modifier.height(2.dp))
-                ResolutionRow(
-                    label = "${target}p",
-                    size = formatBytes(plan.copy(targetShortSide = target).estimatedBytes),
-                    selected = plan.targetShortSide == target,
-                    onClick = { onSelect(target) },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ResolutionRow(
-    label: String,
-    size: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    val bg by animateColorAsState(
-        targetValue = if (selected) PicSiftColors.Trim.copy(alpha = 0.22f) else PicSiftColors.SurfaceHigh,
-        animationSpec = Motion.quick(),
-        label = "resBg",
-    )
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(9.dp))
-            .background(bg)
-            .clickable(onClick = onClick)
-            .padding(horizontal = Spacing.sm, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = if (selected) "●" else "○",
-            style = MaterialTheme.typography.labelSmall,
-            color = if (selected) PicSiftColors.Trim else PicSiftColors.OnSurfaceVariant,
-        )
-        Spacer(Modifier.width(Spacing.sm))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = PicSiftColors.OnSurface,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-        )
-        Spacer(Modifier.weight(1f))
-        Text(
-            text = "~$size",
-            style = MaterialTheme.typography.labelSmall,
-            color = PicSiftColors.OnSurfaceVariant,
         )
     }
 }
@@ -827,11 +546,4 @@ private fun formatTime(ms: Long): String {
     val seconds = totalSeconds % 60
     val tenths = (ms % 1000) / 100
     return String.format(Locale.US, "%d:%02d.%d", minutes, seconds, tenths)
-}
-
-private fun formatBytes(bytes: Long): String = when {
-    bytes >= 1_000_000_000L -> String.format(Locale.US, "%.1f GB", bytes / 1_000_000_000.0)
-    bytes >= 1_000_000L -> String.format(Locale.US, "%.0f MB", bytes / 1_000_000.0)
-    bytes >= 1_000L -> String.format(Locale.US, "%.0f KB", bytes / 1_000.0)
-    else -> "$bytes B"
 }

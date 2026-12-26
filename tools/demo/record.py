@@ -130,7 +130,7 @@ def onboarding():
     try:
         tap("Get started", 2)
     except RuntimeError:
-        sh("input tap 540 2180")
+        sh("input tap 540 2115")
         time.sleep(2)
     shot("permission")
     for p in ("READ_MEDIA_IMAGES", "READ_MEDIA_VIDEO"):
@@ -139,6 +139,10 @@ def onboarding():
     sh(f"am start -W -n {ACTIVITY}")
     time.sleep(8)
     shot("months")
+    tap("^View options$", 2)
+    shot("view-options")
+    sh("input keyevent BACK")
+    time.sleep(1)
 
 
 def home():
@@ -150,12 +154,12 @@ def home():
 
 def position():
     """How many cards into the month the app says it is."""
-    label = next((n[0] for n in nodes() if re.fullmatch(r"\d+", n[0])), None)
-    return int(label) if label else None
+    match = next(filter(None, (re.match(r"(\d+) of \d+", n[0]) for n in nodes())), None)
+    return int(match[1]) if match else None
 
 
 def sweep():
-    tap("^Nov 2026$", 4)
+    tap("^November", 4)
     held_drag_at = {3: ("swipe-keep", 900, 1100), 5: ("swipe-delete", 180, 1100), 7: ("swipe-skip", 540, 700)}
     plan = ["keep", "keep", "delete", "keep", "delete", "keep", "keep", "delete", "keep", "delete"]
     for number, decision in enumerate(plan, start=1):
@@ -166,11 +170,18 @@ def sweep():
             swipe(decision, 2)
             if position() != number:
                 break
-    find("^Month complete$")
+    find(r"sifted\.$")
     shot("complete", 1.5)
-    tap("Review what gets deleted", 3)
+    tap(r"^Review \d+", 3)
     shot("review")
-    tap(r"Move \d+ items to Trash", 3)
+    x, y = find(r"^\d+ to delete$")
+    sh(f"input swipe {x} {y + 330} {x} {y + 330} 900")
+    shot("review-large", 1.5)
+    tap("^Close$")
+    sh(f"input tap {x} {y + 330}")
+    shot("review-kept", 0)
+    tap("^Undo$")
+    tap(r"^Move \d+ to trash", 3)
     shot("system-confirm")
     tap("(?i)^allow$", 4)
     shot("trashed")
@@ -182,29 +193,30 @@ def sweep():
 
 def trim():
     home()
-    tap("^Sep 2026$", 3)
+    tap("^September", 3)
     swipe("keep", 3)
-    tap("✂", 4)
-    _, y = find("^TRIM$")
-    strip = y + 135
+    tap("^Trim video$", 4)
+    _, y = find("^(Pause|Play)$")
+    strip = y + 189
     shot("trim-open")
     # Quick, and from the screen edge, where Android listens for its back gesture.
-    sh(f"input swipe 1020 {strip} 560 {strip} 300")
+    sh(f"input swipe 1010 {strip} 560 {strip} 300")
     time.sleep(2)
     shot("trim")
     tap("^2x$", 2)
     shot("trim-speed")
-    tap("^SIZE$", 2)
+    tap("^480p$", 2)
     shot("trim-size")
-    tap("^SIZE$", 2)
-    tap("Save edit in background", 2)
+    tap("^Save this frame as a photo$", 4)
+    print("frame:", sh("ls /sdcard/Pictures/PicSift", check=False).strip())
+    tap("^Save edit$", 2)
     shot("trim-queued", 0)
     for _ in range(60):
         made = sh("ls /sdcard/Movies/PicSift", check=False).strip()
         if made.endswith(".mp4"):
             print("trim export:", made)
             adb("pull", f"/sdcard/Movies/PicSift/{made.splitlines()[-1]}", "/tmp/trimmed.mp4")
-            print("PROBE", subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration,size", "-of",
+            print("PROBE", subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration,size:stream=width,height", "-of",
                                            "csv=p=0", "/tmp/trimmed.mp4"], capture_output=True, text=True).stdout)
             return
         time.sleep(3)
@@ -213,15 +225,15 @@ def trim():
 
 def collage():
     home()
-    tap("^Oct 2026$", 3)
+    tap("^October", 3)
     for number in range(1, 4):
-        tap("⊕", 1.5)
+        tap("^Add to collage$", 1.5)
         for _ in range(4):
             swipe("keep", 2)
             if position() != number:
                 break
     shot("collage-tray")
-    tap("^Create$", 10)
+    tap("^Create collage", 10)
     made = sh("ls /sdcard/Pictures/PicSift", check=False).split()
     if not made:
         raise RuntimeError("no collage in Pictures/PicSift")
@@ -229,14 +241,28 @@ def collage():
     print("collage:", made[-1])
 
 
+def buttons():
+    """The same decisions without a gesture: each button moves the card, undo brings it back."""
+    home()
+    tap("^August", 3)
+    for button in ("^Keep$", "^Delete$", "^Decide later$"):
+        tap(button, 2)
+    if position() != 4:
+        raise RuntimeError(f"expected card 4, at {position()}")
+    tap("^Undo$", 2)
+    if position() != 3:
+        raise RuntimeError(f"undo went to card {position()}")
+    shot("undone")
+
+
 def privacy():
-    tap("^◯$", 2)
+    tap("^Turn privacy mode on$", 2)
     shot("privacy")
-    tap("^◑$", 1)
+    tap("^Turn privacy mode off$", 1)
 
 
 for title, fn in [("setup", setup), ("onboarding", onboarding), ("sweep and review", sweep),
-                  ("trim", trim), ("collage", collage), ("privacy mode", privacy)]:
+                  ("trim", trim), ("collage", collage), ("buttons", buttons), ("privacy mode", privacy)]:
     step(title, fn)
 
 (OUT / "report.txt").write_text("\n".join(failures) or "all steps passed")

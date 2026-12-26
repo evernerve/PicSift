@@ -30,7 +30,7 @@ class MonthCardTest {
         skipped = skipped,
         pendingDelete = pendingDelete,
         pendingDeleteBytes = 0L,
-        previews = emptyList(),
+        cover = null,
     )
 
     @Test

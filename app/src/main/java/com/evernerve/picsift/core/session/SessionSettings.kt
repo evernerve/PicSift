@@ -33,11 +33,8 @@ class SessionSettings {
         _filter.value = value
     }
 
-    fun cycleSort() {
-        _sort.value = when (_sort.value) {
-            MonthSort.NEWEST -> MonthSort.LARGEST
-            MonthSort.LARGEST -> MonthSort.NEWEST
-        }
+    fun setSort(value: MonthSort) {
+        _sort.value = value
     }
 
     fun togglePrivacy() {

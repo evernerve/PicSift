@@ -22,6 +22,10 @@ object Motion {
     // fadeIn require the narrower type, and widening the return type here would hide the fact that
     // every one of these does actually finish.
 
+    /** The answer to a touch. Has to land within a frame or two, or the button feels asleep. */
+    fun <T> press(): FiniteAnimationSpec<T> =
+        spring(dampingRatio = 0.7f, stiffness = 1_400f)
+
     /** Small, frequent moves: button presses, badge scales, colour shifts. Quick, barely any bounce. */
     fun <T> quick(): FiniteAnimationSpec<T> =
         spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)

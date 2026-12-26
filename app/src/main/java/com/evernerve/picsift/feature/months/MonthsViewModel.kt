@@ -11,7 +11,6 @@ import com.evernerve.picsift.data.repository.MediaRepository
 import com.evernerve.picsift.domain.MonthProgress
 import com.evernerve.picsift.domain.model.Decision
 import com.evernerve.picsift.domain.model.MediaFilter
-import com.evernerve.picsift.domain.model.MediaItem
 import com.evernerve.picsift.domain.model.MonthSort
 import com.evernerve.picsift.domain.stableSample
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,55 +19,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.time.YearMonth
-
-/** One card in the month grid. */
-data class MonthCard(
-    val month: YearMonth?,
-    val key: String,
-    val totalCount: Int,
-    val imageCount: Int,
-    val videoCount: Int,
-    val totalBytes: Long,
-    val decided: Int,
-    val skipped: Int,
-    val pendingDelete: Int,
-    val pendingDeleteBytes: Long,
-    /** Up to four items used for the card's thumbnail collage. */
-    val previews: List<MediaItem>,
-) {
-    val isUndated: Boolean get() = month == null
-    val isComplete: Boolean get() = totalCount > 0 && decided >= totalCount
-    val isStarted: Boolean get() = decided > 0 || skipped > 0
-    val progress: Float get() = if (totalCount == 0) 0f else decided.toFloat() / totalCount
-    val remaining: Int get() = (totalCount - decided).coerceAtLeast(0)
-}
-
-data class MonthsUiState(
-    val loading: Boolean = true,
-    val cards: List<MonthCard> = emptyList(),
-    val totalItems: Int = 0,
-    val totalBytes: Long = 0L,
-    val scanMillis: Long = 0L,
-    val showCompleted: Boolean = true,
-    val filter: MediaFilter = MediaFilter.ALL,
-    val sort: MonthSort = MonthSort.NEWEST,
-    val privacy: Boolean = false,
-    val error: String? = null,
-) {
-    val visibleCards: List<MonthCard>
-        get() = if (showCompleted) cards else cards.filterNot { it.isComplete }
-
-    val overallProgress: Float
-        get() {
-            val total = cards.sumOf { it.totalCount }
-            if (total == 0) return 0f
-            return cards.sumOf { it.decided }.toFloat() / total
-        }
-
-    val reclaimableBytes: Long get() = cards.sumOf { it.pendingDeleteBytes }
-    val completedCount: Int get() = cards.count { it.isComplete }
-}
 
 class MonthsViewModel(
     private val media: MediaRepository,
@@ -137,7 +87,7 @@ class MonthsViewModel(
 
     fun setFilter(filter: MediaFilter) = session.setFilter(filter)
 
-    fun cycleSort() = session.cycleSort()
+    fun setSort(sort: MonthSort) = session.setSort(sort)
 
     fun togglePrivacy() = session.togglePrivacy()
 
@@ -168,8 +118,8 @@ class MonthsViewModel(
                 pendingDelete = p.pendingDelete,
                 pendingDeleteBytes = p.pendingDeleteBytes,
                 // Sampled across the month, seeded from the key so the choice is stable: an unseeded
-                // sample would reshuffle thumbnails on every recomposition and after every rescan.
-                previews = itemsFor(bucket.yearMonth).stableSample(count = 4, seed = key.hashCode()),
+                // sample would change the cover on every recomposition and after every rescan.
+                cover = itemsFor(bucket.yearMonth).stableSample(count = 1, seed = key.hashCode()).firstOrNull(),
             )
         }
 

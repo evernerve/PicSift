@@ -3,30 +3,30 @@ package com.evernerve.picsift.core.designsystem
 import androidx.compose.ui.graphics.Color
 
 /**
- * PicSift palette: AMOLED dark-first with an electric accent.
+ * PicSift palette: a black stage, paper for text and buttons, and colour only where it means
+ * something.
  *
  * Semantic colours (Keep / Delete / Skip / Trim) are fixed constants and are never derived
- * from the wallpaper. Their meaning must be identical on every device and in every theme --
- * a dynamic palette that shifted "keep" toward "delete" would be actively dangerous.
+ * from the wallpaper. Their meaning must be identical on every device -- a dynamic palette that
+ * shifted "keep" toward "delete" would be actively dangerous. For the same reason mint is not used
+ * for ordinary buttons: if every button were mint, mint would stop meaning keep.
  */
 object PicSiftColors {
-    // Surfaces. Note Surface is literally #000000 so OLED pixels are off, but cards sit at
-    // a 5% lift -- pure-black cards on a pure-black background have no discernible edge.
+    // Literally #000000 so OLED pixels are off. Cards sit at a small lift, because pure-black cards
+    // on a pure-black background have no discernible edge.
     val Surface = Color(0xFF000000)
-    val SurfaceContainer = Color(0xFF0D0D0F)
-    val SurfaceHigh = Color(0xFF16161A)
-    val Outline = Color(0xFF2A2A30)
+    val SurfaceContainer = Color(0xFF111413)
+    val SurfaceHigh = Color(0xFF1D2120)
+    val Outline = Color(0xFF2C312F)
 
-    val OnSurface = Color(0xFFF2F2F5)
-    val OnSurfaceVariant = Color(0xFF9A9AA5)
+    /** Text, and the fill of the one main button on a screen. */
+    val Paper = Color(0xFFF4F3EE)
+    val Ink = Color(0xFF0B0F0D)
+    val OnSurface = Paper
+    val OnSurfaceVariant = Color(0xFFA3ABA6)
 
-    val Accent = Color(0xFF00E5A0)   // electric mint
-    val Keep = Color(0xFF00E5A0)     // keep == forward motion, same mint
-    val Delete = Color(0xFFFF4D6D)   // rose: hot, but not alarm-red
+    val Keep = Color(0xFF00E5A0)     // mint, also progress: keeping is moving forward
+    val Delete = Color(0xFFFF5C75)   // coral: hot, but not alarm-red
     val Skip = Color(0xFFFFB93D)     // amber: the undecided pile
-    val Trim = Color(0xFF7C5CFF)     // violet: the edit affordance
-
-    /** Slightly-off-black alternative. Pure black plus spring motion smears on some OLED
-     *  panels; this is the escape hatch, exposed as a setting rather than a code change. */
-    val SurfaceDim = Color(0xFF0A0A0C)
+    val Trim = Color(0xFF9B86FF)     // violet: the edit affordance
 }

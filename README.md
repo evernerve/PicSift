@@ -46,19 +46,20 @@ for the film.
   <img src="docs/media/screens-light.png" width="100%" alt="Pick a month, sweep it, finish it, review the bin, move to trash, then on to the next month">
 </picture>
 
-**Months, not everything at once.** The home screen is a grid of months with counts, sizes and how
-far through each one you are. Finished months tick off and fade back. Sort by date, or by size when
-you're hunting for space.
+**Months, not everything at once.** The home screen offers one month to do next, large, with the rest
+of the year below it. Finished months tick off and fade back. Sort by date, or by size when you're
+hunting for space.
 
 **Swipe to decide.** Right keeps, left bins, up defers to the end of the month. A quick flick works —
-you don't have to drag all the way across. Undo is right there in the button row.
+you don't have to drag all the way across. Buttons do the same if you'd rather tap, and undo brings
+the last photo back. Two fingers zoom in to check whether a shot is sharp.
 
 **Change your mind.** A filmstrip runs under the card showing what you've already judged, each with
 a tick or a cross. Tap any of them to jump back and decide differently.
 
-**Nothing goes without review.** Finishing a month shows you every condemned item as a grid. Tap any
-one to rescue it. Only when you press *Move to Trash* does anything happen — and it goes to Android's
-own recycle bin, recoverable for 30 days, not a hard delete.
+**Nothing goes without review.** Finishing a month shows you everything marked for deletion as a grid. Tap a
+photo to keep it after all, hold it to see it large. Only when you press *Move to trash* does anything
+happen — and it goes to Android's own recycle bin, recoverable for 30 days, not a hard delete.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/life-dark.png">
@@ -75,7 +76,7 @@ also save any single frame as a photo.
 
 **Photos only, videos only.** Filter the whole app to one media type when that's the job.
 
-**Privacy mode.** One tap drops the screen to 8% brightness and hides filenames and sizes, for
+**Privacy mode.** One tap drops the screen to 8% brightness and hides dates and sizes, for
 sorting photos on a train without the person next to you reading along.
 
 **It remembers.** Close the app mid-month and you come back to the exact item you left. Every
@@ -173,8 +174,8 @@ screens on an emulator, and `tools/film` turns them into the film and stills.
 
 ## Contributing
 
-Issues and pull requests are welcome. Translations especially — every user-facing string lives in
-[`strings.xml`](app/src/main/res/values/strings.xml).
+Issues and pull requests are welcome. The app is in English only for now, and its texts sit next to the
+screens that show them.
 
 Two things worth knowing before you start: unit tests cover the domain layer and are expected to stay
 green, and the app must never gain an internet permission.
@@ -190,3 +191,6 @@ subscription to delete their own photos.
 Interaction model inspired by [Sponge](https://prismtree.com/sponge-gallery-cleaner/).
 [CleanSweep](https://github.com/loopotto/CleanSweep) (GPL-3.0) was studied as a reference for
 MediaStore scanning and swipe mechanics; no code from it is used here.
+
+Type is [Inter](https://rsms.me/inter/), icons are from [Lucide](https://lucide.dev). Their licences and
+the sources of the sample photos are in [docs/CREDITS.md](docs/CREDITS.md).

@@ -1,3 +1,10 @@
+# Type and icons in the app
+
+| What | Source | Licence |
+|---|---|---|
+| Inter, with a reduced character set | [rsms/inter](https://github.com/rsms/inter) | [SIL Open Font License 1.1](licences/inter-ofl.txt) |
+| Icon outlines | [Lucide](https://github.com/lucide-icons/lucide) | [ISC, parts MIT](licences/lucide-isc.txt) |
+
 # Sample media in the demos
 
 The screenshots and recordings show a gallery built by

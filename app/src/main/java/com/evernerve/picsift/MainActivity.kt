@@ -16,9 +16,14 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
@@ -30,11 +35,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.evernerve.picsift.core.designsystem.Motion
 import com.evernerve.picsift.core.designsystem.PicSiftTheme
+import com.evernerve.picsift.core.designsystem.PrivacyBrightness
+import com.evernerve.picsift.core.designsystem.monthName
 import com.evernerve.picsift.core.permission.MediaAccess
 import com.evernerve.picsift.core.permission.MediaPermissions
 import com.evernerve.picsift.data.MediaScanner
@@ -45,6 +52,7 @@ import com.evernerve.picsift.domain.model.EditKind
 import com.evernerve.picsift.feature.months.MonthCard
 import com.evernerve.picsift.feature.months.MonthsScreen
 import com.evernerve.picsift.feature.months.MonthsViewModel
+import com.evernerve.picsift.feature.months.ViewOptionsSheet
 import com.evernerve.picsift.feature.onboarding.PermissionScreen
 import com.evernerve.picsift.feature.onboarding.WelcomeScreen
 import com.evernerve.picsift.feature.summary.SummaryScreen
@@ -72,8 +80,8 @@ class MainActivity : ComponentActivity() {
 /**
  * Three destinations, so navigation is a saved string rather than Navigation Compose.
  *
- * The library would buy route parsing, deep links, animated transitions and a back stack that this
- * app does not have a use for. A saved string plus a BackHandler is the whole requirement. Encoded
+ * The library would buy route parsing, deep links and a back stack that this app does not have a use
+ * for. A saved string, an AnimatedContent and a BackHandler are the whole requirement. Encoded
  * as `""`, `"sweep:<monthKey>"` or `"summary:<monthKey>"`, and stored via rememberSaveable so a
  * rotation or process death returns to the same screen.
  */
@@ -99,10 +107,15 @@ private fun PicSiftRoot() {
     }
     var deniedThisSession by rememberSaveable { mutableStateOf(false) }
 
-    val insets = Modifier.padding(WindowInsets.systemBars.asPaddingValues())
+    val insets = WindowInsets.systemBars.asPaddingValues()
 
     val monthsVm: MonthsViewModel = viewModel(factory = MonthsViewModel.Factory(container))
     val monthsState by monthsVm.state.collectAsState()
+    var optionsOpen by remember { mutableStateOf(false) }
+
+    // Here and not in the screens: while one screen gives way to the next both are composed, and the
+    // one leaving would hand the brightness back under the one arriving.
+    PrivacyBrightness(enabled = monthsState.privacy)
 
     // Owned here, not inside MonthsScreen. MonthsScreen is removed from the composition while you
     // sweep a month, so anything it remembered is gone by the time you come back — which is why the
@@ -145,8 +158,7 @@ private fun PicSiftRoot() {
     fun Months(onOpenMonth: (MonthCard) -> Unit) {
         MonthsScreen(
             state = monthsState,
-            onToggleCompleted = monthsVm::toggleShowCompleted,
-            onRefresh = { monthsVm.load(forceRefresh = true) },
+            onOpenOptions = { optionsOpen = true },
             // Changing filter or sort produces a genuinely different list, so returning to the top
             // is right there. Done in these handlers rather than a LaunchedEffect on the values,
             // because such an effect would also fire when the screen re-enters composition and
@@ -155,17 +167,25 @@ private fun PicSiftRoot() {
                 monthsVm.setFilter(filter)
                 scope.launch { monthsGridState.scrollToItem(0) }
             },
-            onCycleSort = {
-                monthsVm.cycleSort()
-                scope.launch { monthsGridState.scrollToItem(0) }
-            },
             onTogglePrivacy = monthsVm::togglePrivacy,
             onOpenMonth = onOpenMonth,
             gridState = monthsGridState,
             animateEntry = !tilesHaveAnimated,
             onEntryAnimated = { tilesHaveAnimated = true },
-            modifier = insets,
+            insets = insets,
         )
+        if (optionsOpen) {
+            ViewOptionsSheet(
+                state = monthsState,
+                onSetSort = { sort ->
+                    monthsVm.setSort(sort)
+                    scope.launch { monthsGridState.scrollToItem(0) }
+                },
+                onToggleCompleted = monthsVm::toggleShowCompleted,
+                onRescan = { monthsVm.load(forceRefresh = true) },
+                onDismiss = { optionsOpen = false },
+            )
+        }
     }
 
     if (showWelcome) {
@@ -174,7 +194,7 @@ private fun PicSiftRoot() {
                 prefs.hasOnboarded = true
                 showWelcome = false
             },
-            modifier = insets,
+            insets = insets,
         )
         return
     }
@@ -194,49 +214,64 @@ private fun PicSiftRoot() {
             partial = access == MediaAccess.Partial,
             onGrant = { permissionLauncher.launch(MediaPermissions.required()) },
             onOpenSettings = { context.openAppSettings() },
-            modifier = insets,
+            insets = insets,
         )
         return
     }
 
-    when {
-        route.startsWith(SWEEP_PREFIX) -> {
-            val key = route.removePrefix(SWEEP_PREFIX)
-            SweepRoute(
-                monthKey = key,
-                container = container,
-                modifier = insets,
-                onReview = { route = SUMMARY_PREFIX + key },
-                onClose = { route = MONTHS_ROUTE },
-            )
-        }
+    // A month that is finished but still holding condemned items opens straight into the review
+    // screen -- re-sweeping a completed month is not what that tap means.
+    fun open(card: MonthCard) {
+        route = (if (card.isComplete && card.pendingDelete > 0) SUMMARY_PREFIX else SWEEP_PREFIX) + card.key
+    }
 
-        route.startsWith(SUMMARY_PREFIX) -> {
-            val key = route.removePrefix(SUMMARY_PREFIX)
-            SummaryRoute(
-                monthKey = key,
-                container = container,
-                modifier = insets,
-                onClose = {
-                    // Returning from the summary must refresh the grid: items may have gone to the
-                    // trash, so the counts and sizes behind us are stale.
-                    monthsVm.load(forceRefresh = true)
-                    route = MONTHS_ROUTE
-                },
-            )
-        }
+    AnimatedContent(
+        targetState = route,
+        transitionSpec = {
+            (fadeIn(Motion.quick()) + scaleIn(Motion.quick(), initialScale = 0.96f))
+                .togetherWith(fadeOut(Motion.exit()))
+        },
+        label = "route",
+    ) { shown ->
+        when {
+            shown.startsWith(SWEEP_PREFIX) -> {
+                val key = shown.removePrefix(SWEEP_PREFIX)
+                val next = monthsState.nextAfter(key)
+                SweepRoute(
+                    monthKey = key,
+                    container = container,
+                    insets = insets,
+                    nextMonth = next?.month?.monthName(),
+                    onReview = { route = SUMMARY_PREFIX + key },
+                    onNextMonth = { next?.let(::open) },
+                    onClose = { route = MONTHS_ROUTE },
+                )
+            }
 
-        else -> Months(
-            onOpenMonth = { card ->
-                // A month that is finished but still holding condemned items opens straight into
-                // the review screen -- re-sweeping a completed month is not what that tap means.
-                route = if (card.isComplete && card.pendingDelete > 0) {
-                    SUMMARY_PREFIX + card.key
-                } else {
-                    SWEEP_PREFIX + card.key
-                }
-            },
-        )
+            shown.startsWith(SUMMARY_PREFIX) -> {
+                val key = shown.removePrefix(SUMMARY_PREFIX)
+                val next = monthsState.nextAfter(key)
+                SummaryRoute(
+                    monthKey = key,
+                    container = container,
+                    insets = insets,
+                    privacy = monthsState.privacy,
+                    nextMonth = next?.month?.monthName(),
+                    // Leaving the summary must refresh the grid: items may have gone to the trash,
+                    // so the counts and sizes behind us are stale.
+                    onNextMonth = {
+                        monthsVm.load(forceRefresh = true)
+                        next?.let(::open)
+                    },
+                    onClose = {
+                        monthsVm.load(forceRefresh = true)
+                        route = MONTHS_ROUTE
+                    },
+                )
+            }
+
+            else -> Months(onOpenMonth = ::open)
+        }
     }
 }
 
@@ -244,8 +279,10 @@ private fun PicSiftRoot() {
 private fun SweepRoute(
     monthKey: String,
     container: AppContainer,
-    modifier: Modifier,
+    insets: PaddingValues,
+    nextMonth: String?,
     onReview: () -> Unit,
+    onNextMonth: () -> Unit,
     onClose: () -> Unit,
 ) {
     val month = remember(monthKey) { parseMonthKey(monthKey) }
@@ -276,7 +313,9 @@ private fun SweepRoute(
         onDecide = vm::decide,
         onUndo = vm::undo,
         onFocus = vm::focus,
+        nextMonth = nextMonth,
         onReview = onReview,
+        onNextMonth = onNextMonth,
         onClose = onClose,
         strip = strip,
         notice = notice,
@@ -347,7 +386,7 @@ private fun SweepRoute(
             }
         },
         onClearCollage = vm::clearCollage,
-        modifier = modifier,
+        insets = insets,
     )
 }
 
@@ -355,7 +394,10 @@ private fun SweepRoute(
 private fun SummaryRoute(
     monthKey: String,
     container: AppContainer,
-    modifier: Modifier,
+    insets: PaddingValues,
+    privacy: Boolean,
+    nextMonth: String?,
+    onNextMonth: () -> Unit,
     onClose: () -> Unit,
 ) {
     val month = remember(monthKey) { parseMonthKey(monthKey) }
@@ -390,10 +432,14 @@ private fun SummaryRoute(
     SummaryScreen(
         month = month,
         state = state,
+        privacy = privacy,
+        nextMonth = nextMonth,
         onRescue = vm::rescue,
+        onCondemn = vm::condemn,
         onCommit = vm::beginCommit,
+        onNextMonth = onNextMonth,
         onClose = onClose,
-        modifier = modifier,
+        insets = insets,
     )
 }
 

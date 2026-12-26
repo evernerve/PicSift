@@ -8,6 +8,7 @@ import com.evernerve.picsift.AppContainer
 import com.evernerve.picsift.data.TrashManager
 import com.evernerve.picsift.data.repository.DecisionRepository
 import com.evernerve.picsift.data.repository.MediaRepository
+import com.evernerve.picsift.domain.model.Decision
 import com.evernerve.picsift.domain.model.MediaItem
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -16,25 +17,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.YearMonth
-
-data class SummaryUiState(
-    val condemned: List<MediaItem> = emptyList(),
-    val committing: Boolean = false,
-    /** Set once a run finishes, so the screen can report what actually happened. */
-    val lastResult: CommitResult? = null,
-    val error: String? = null,
-) {
-    val totalBytes: Long get() = condemned.sumOf { it.sizeBytes }
-    val isEmpty: Boolean get() = condemned.isEmpty()
-}
-
-data class CommitResult(
-    val requested: Int,
-    val trashed: Int,
-) {
-    val keptBack: Int get() = (requested - trashed).coerceAtLeast(0)
-    val partial: Boolean get() = keptBack > 0
-}
 
 class SummaryViewModel(
     private val month: YearMonth?,
@@ -50,7 +32,7 @@ class SummaryViewModel(
 
     /** Batches still to be confirmed in this commit run. */
     private var queue: List<List<MediaItem>> = emptyList()
-    private var requestedIds: List<Long> = emptyList()
+    private var requested: List<MediaItem> = emptyList()
 
     /**
      * The next system confirmation to show, or null when there is nothing pending.
@@ -99,6 +81,11 @@ class SummaryViewModel(
         viewModelScope.launch { decisions.rescue(item, month) }
     }
 
+    /** Takes a rescue back: the item returns to the pile. */
+    fun condemn(item: MediaItem) {
+        viewModelScope.launch { decisions.record(item, month, Decision.DELETE) }
+    }
+
     /** Starts a commit run. The first confirmation surfaces through [pendingIntent]. */
     fun beginCommit() {
         val items = state.value.condemned
@@ -106,7 +93,7 @@ class SummaryViewModel(
 
         error.value = null
         lastResult.value = null
-        requestedIds = items.map { it.id }
+        requested = items
         queue = trash.batches(items)
         committing.value = true
         dispatchNext()
@@ -147,20 +134,21 @@ class SummaryViewModel(
     private fun finish() {
         viewModelScope.launch {
             try {
-                val trashed = trash.confirmTrashed(requestedIds)
+                val trashed = trash.confirmTrashed(requested.map { it.id })
                 decisions.markCommitted(trashed)
                 // The gallery cache no longer matches reality, so the next read must re-scan.
                 media.invalidate()
                 lastResult.value = CommitResult(
-                    requested = requestedIds.size,
+                    requested = requested.size,
                     trashed = trashed.size,
+                    bytes = requested.filter { it.id in trashed }.sumOf { it.sizeBytes },
                 )
                 monthItems.value = media.gallery(forceRefresh = true).itemsFor(month)
             } catch (e: Exception) {
                 error.value = "${e::class.java.simpleName}: ${e.message}"
             } finally {
                 committing.value = false
-                requestedIds = emptyList()
+                requested = emptyList()
             }
         }
     }

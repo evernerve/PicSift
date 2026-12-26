@@ -1,15 +1,9 @@
 package com.evernerve.picsift.feature.sweep
 
 import android.view.TextureView
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -19,11 +13,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.media3.common.Player
@@ -31,6 +22,8 @@ import androidx.media3.common.VideoSize
 import androidx.media3.exoplayer.ExoPlayer
 import coil3.compose.AsyncImage
 import com.evernerve.picsift.core.designsystem.PicSiftColors
+import com.evernerve.picsift.core.designsystem.PicSiftIcons
+import com.evernerve.picsift.core.designsystem.RoundButton
 import com.evernerve.picsift.core.designsystem.Spacing
 import com.evernerve.picsift.data.MediaScanner
 import com.evernerve.picsift.domain.model.MediaItem
@@ -88,26 +81,23 @@ fun rememberSweepPlayer(): ExoPlayer {
  * The Coil still frame stays underneath until the first video frame arrives, because the texture is
  * blank until it has something to draw — without the poster, every video would flash black on
  * arrival, which reads as a loading failure.
+ *
+ * Fills whatever space it is given, so the caller has to give it the shape of the video.
+ *
+ * @param onAspect the decoder's own idea of the frame shape. MediaStore's WIDTH/HEIGHT/ORIENTATION
+ *   are only as good as whatever wrote the file, and for camera recordings they routinely disagree
+ *   with what the decoder produces. The decoder cannot be wrong about the frame it is emitting.
  */
 @Composable
 fun VideoPreview(
     item: MediaItem,
     player: ExoPlayer,
+    onAspect: (Float) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val uri = remember(item.id) { MediaScanner.uriFor(item) }
     var firstFrameRendered by remember(item.id) { mutableStateOf(false) }
     var muted by remember { mutableStateOf(true) }
-
-    /**
-     * The decoder's own idea of the frame shape, which overrides MediaStore's once known.
-     *
-     * MediaStore's WIDTH/HEIGHT/ORIENTATION are only as good as whatever wrote the file, and for
-     * camera recordings they routinely disagree with what the decoder produces. The decoder cannot
-     * be wrong about the frame it is emitting, so it wins; MediaStore is just the opening guess that
-     * shapes the poster before playback starts.
-     */
-    var decodedAspect by remember(item.id) { mutableStateOf<Float?>(null) }
 
     LaunchedEffect(item.id) {
         firstFrameRendered = false
@@ -127,8 +117,7 @@ fun VideoPreview(
                 // pixelWidthHeightRatio covers anamorphic content, where square pixels cannot be
                 // assumed. Rotation needs no handling here: on every API level this app supports,
                 // the decoder applies it and reports unappliedRotationDegrees as 0.
-                decodedAspect =
-                    (videoSize.width * videoSize.pixelWidthHeightRatio) / videoSize.height
+                onAspect(videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height)
             }
         }
         player.addListener(listener)
@@ -139,7 +128,7 @@ fun VideoPreview(
         player.volume = if (muted) 0f else 1f
     }
 
-    Box(modifier.background(PicSiftColors.SurfaceHigh), contentAlignment = Alignment.Center) {
+    Box(modifier) {
         // Poster underneath, shown until the surface has real content.
         if (!firstFrameRendered) {
             AsyncImage(
@@ -150,7 +139,6 @@ fun VideoPreview(
             )
         }
 
-        val aspect = decodedAspect ?: item.aspectRatio
         AndroidView(
             factory = { context ->
                 TextureView(context).also { view ->
@@ -161,44 +149,18 @@ fun VideoPreview(
                 }
             },
             onRelease = { player.clearVideoSurface() },
-            modifier = if (aspect != null) {
-                Modifier.aspectRatio(aspect)
-            } else {
-                // Dimensions unknown, so letterboxing is impossible. Filling is the lesser evil
-                // over guessing an aspect ratio and distorting the frame.
-                Modifier.fillMaxSize()
-            },
+            modifier = Modifier.fillMaxSize(),
         )
 
-        MuteToggle(
-            muted = muted,
-            onToggle = { muted = !muted },
-            modifier = Modifier.align(Alignment.TopEnd).padding(Spacing.sm),
-        )
-    }
-}
-
-/**
- * A corner button rather than tap-to-unmute.
- *
- * Tap-anywhere would mean a tap detector sharing the same pointer input as the drag detector, and
- * the two competing over whether a short movement is a tap or the start of a swipe. On the one
- * gesture the whole app depends on, that trade is not worth a saved tap target.
- */
-@Composable
-private fun MuteToggle(muted: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
-    Box(
-        modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(PicSiftColors.Surface.copy(alpha = 0.72f))
-            .clickable(onClick = onToggle)
-            .padding(horizontal = Spacing.sm, vertical = Spacing.xs),
-    ) {
-        Text(
-            text = if (muted) "🔇 tap for sound" else "🔊 sound on",
-            style = MaterialTheme.typography.labelSmall,
-            color = if (muted) PicSiftColors.OnSurfaceVariant else PicSiftColors.Accent,
-            fontWeight = FontWeight.SemiBold,
+        // A button rather than tap-anywhere: a tap detector would share the pointer input of the
+        // drag detector, the two competing over whether a short movement is a tap or a swipe. On the
+        // one gesture the whole app depends on, that trade is not worth a saved tap target.
+        RoundButton(
+            icon = if (muted) PicSiftIcons.SoundOff else PicSiftIcons.SoundOn,
+            description = if (muted) "Turn sound on" else "Turn sound off",
+            onClick = { muted = !muted },
+            background = PicSiftColors.Surface.copy(alpha = 0.55f),
+            modifier = Modifier.align(Alignment.BottomEnd).padding(Spacing.sm),
         )
     }
 }

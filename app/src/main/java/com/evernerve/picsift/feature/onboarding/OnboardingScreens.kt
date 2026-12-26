@@ -1,30 +1,29 @@
 package com.evernerve.picsift.feature.onboarding
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
+import com.evernerve.picsift.core.designsystem.MainButton
 import com.evernerve.picsift.core.designsystem.PicSiftColors
+import com.evernerve.picsift.core.designsystem.PicSiftIcons
 import com.evernerve.picsift.core.designsystem.Spacing
 
 /**
@@ -41,72 +40,40 @@ import com.evernerve.picsift.core.designsystem.Spacing
  * "skip" to hunt for, because there is nothing to skip past.
  */
 @Composable
-fun WelcomeScreen(onContinue: () -> Unit, modifier: Modifier = Modifier) {
+fun WelcomeScreen(onContinue: () -> Unit, insets: PaddingValues) {
     Column(
-        modifier = modifier
+        Modifier
             .fillMaxSize()
             .background(PicSiftColors.Surface)
-            .padding(horizontal = Spacing.lg),
+            .padding(insets),
     ) {
-        Box(
-            Modifier.fillMaxWidth().weight(1f),
-            contentAlignment = Alignment.Center,
-        ) {
-            HeroDeck(Modifier.fillMaxSize())
-        }
+        HeroDeck(Modifier.fillMaxWidth().weight(1f))
 
-        RiseIn(order = 0) {
-            Text(
-                text = "PicSift",
-                style = MaterialTheme.typography.displaySmall,
-                color = PicSiftColors.OnSurface,
-                fontWeight = FontWeight.Bold,
-            )
+        Column(Modifier.padding(horizontal = Spacing.lg)) {
+            RiseIn(order = 0) {
+                Text(
+                    text = "Keep the\ngood ones.",
+                    style = MaterialTheme.typography.displayLarge,
+                    color = PicSiftColors.Paper,
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            RiseIn(order = 1) {
+                Text(
+                    text = "PicSift goes through your gallery month by month. Swipe right to keep, " +
+                        "left to delete. You check everything once more before it goes.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = PicSiftColors.OnSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.height(28.dp))
+            RiseIn(order = 2) { MainButton("Get started", onContinue, Modifier.fillMaxWidth()) }
+            Spacer(Modifier.height(Spacing.md))
+            RiseIn(order = 3) {
+                Promise()
+            }
+            Spacer(Modifier.height(Spacing.md))
         }
-        Spacer(Modifier.height(Spacing.xs))
-        RiseIn(order = 1) {
-            Text(
-                text = "Clean up your gallery one month at a time.",
-                style = MaterialTheme.typography.titleMedium,
-                color = PicSiftColors.OnSurfaceVariant,
-            )
-        }
-
-        Spacer(Modifier.height(Spacing.xl))
-
-        RiseIn(order = 2) {
-            ValueRow(
-                glyph = "→",
-                tint = PicSiftColors.Keep,
-                title = "Swipe to decide",
-                body = "Right keeps, left bins, up decides later.",
-            )
-        }
-        Spacer(Modifier.height(Spacing.md))
-        RiseIn(order = 3) {
-            ValueRow(
-                glyph = "✓",
-                tint = PicSiftColors.Accent,
-                title = "Nothing goes without review",
-                body = "You see every condemned photo before a single one moves.",
-            )
-        }
-        Spacer(Modifier.height(Spacing.md))
-        RiseIn(order = 4) {
-            ValueRow(
-                glyph = "◯",
-                tint = PicSiftColors.Trim,
-                title = "Stays on your phone",
-                body = "No account, no uploads, no internet permission at all.",
-            )
-        }
-
-        Spacer(Modifier.height(Spacing.xl))
-
-        RiseIn(order = 5) {
-            PrimaryButton(label = "Get started", onClick = onContinue)
-        }
-        Spacer(Modifier.height(Spacing.lg))
     }
 }
 
@@ -132,133 +99,81 @@ fun PermissionScreen(
     partial: Boolean,
     onGrant: () -> Unit,
     onOpenSettings: () -> Unit,
-    modifier: Modifier = Modifier,
+    insets: PaddingValues,
 ) {
     Column(
-        modifier = modifier
+        Modifier
             .fillMaxSize()
             .background(PicSiftColors.Surface)
-            .padding(Spacing.lg),
-        verticalArrangement = Arrangement.Center,
+            .padding(insets)
+            .padding(horizontal = Spacing.lg),
     ) {
-        Box(
-            Modifier
-                .size(72.dp)
-                .clip(RoundedCornerShape(24.dp))
-                .background(PicSiftColors.Accent.copy(alpha = 0.14f))
-                .border(1.5.dp, PicSiftColors.Accent.copy(alpha = 0.5f), RoundedCornerShape(24.dp)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text("◵", style = MaterialTheme.typography.displaySmall, color = PicSiftColors.Accent)
+        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            // A small library, waiting to be let in.
+            listOf(-1f to 2, 1f to 1, 0f to 0).forEach { (side, scene) ->
+                Landscape(
+                    scene,
+                    Modifier
+                        .offset(x = (84 * side).dp, y = if (side == 0f) 0.dp else 14.dp)
+                        .graphicsLayer { rotationZ = 10f * side }
+                        .size(width = 146.dp, height = 194.dp),
+                )
+            }
         }
-
-        Spacer(Modifier.height(Spacing.lg))
 
         Text(
             text = when {
-                partial -> "PicSift needs your whole gallery"
-                permanentlyDenied -> "Photo access is turned off"
-                else -> "Let PicSift see your photos"
+                partial -> "PicSift needs the whole gallery."
+                permanentlyDenied -> "Photo access is off."
+                else -> "Let PicSift see your photos."
             },
-            style = MaterialTheme.typography.displaySmall,
-            color = PicSiftColors.OnSurface,
-            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.displayLarge,
+            color = PicSiftColors.Paper,
         )
-
-        Spacer(Modifier.height(Spacing.sm))
-
+        Spacer(Modifier.height(12.dp))
         Text(
             text = when {
                 partial ->
-                    "You picked a few photos to share. PicSift counts and groups your whole library " +
-                        "by month, so with only a selection every number it shows you would be wrong."
+                    "You picked a few photos to share. PicSift groups the whole library by month, " +
+                        "so with only a selection every number it shows would be wrong."
                 permanentlyDenied ->
-                    "Android won't ask again from inside the app, so this one has to be switched on " +
-                        "in Settings. It's under Permissions → Photos and videos."
+                    "Android does not ask again from inside the app. You can switch it on in " +
+                        "Settings, under Permissions, Photos and videos."
                 else ->
-                    "It reads your photos and videos so it can group them by month and show you one " +
-                        "at a time. That's the whole app — without it there's nothing to sift."
+                    "It groups them by month and shows them to you one at a time. Android will ask " +
+                        "you next, and you can change your mind any time in Settings."
             },
             style = MaterialTheme.typography.bodyMedium,
             color = PicSiftColors.OnSurfaceVariant,
         )
-
-        Spacer(Modifier.height(Spacing.lg))
-
-        // The trust argument, given its own visual weight because it is the thing most likely to
-        // tip a hesitant decision.
-        Row(
-            Modifier
-                .clip(RoundedCornerShape(16.dp))
-                .background(PicSiftColors.SurfaceContainer)
-                .padding(Spacing.md),
-            verticalAlignment = Alignment.Top,
-        ) {
-            Box(
-                Modifier
-                    .size(28.dp)
-                    .clip(CircleShape)
-                    .background(PicSiftColors.Trim.copy(alpha = 0.18f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text("⌂", style = MaterialTheme.typography.titleMedium, color = PicSiftColors.Trim)
-            }
-            Spacer(Modifier.width(Spacing.sm))
-            Column {
-                Text(
-                    text = "Nothing leaves your phone",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = PicSiftColors.OnSurface,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    text = "PicSift has no internet permission, so it cannot upload anything even " +
-                        "if it tried. Deleting always goes through Android's own confirmation.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = PicSiftColors.OnSurfaceVariant,
-                )
-            }
-        }
-
-        Spacer(Modifier.height(Spacing.xl))
-
-        PrimaryButton(
+        Spacer(Modifier.height(28.dp))
+        MainButton(
             label = when {
                 permanentlyDenied -> "Open Settings"
                 partial -> "Allow all photos"
                 else -> "Allow photo access"
             },
             onClick = if (permanentlyDenied) onOpenSettings else onGrant,
+            modifier = Modifier.fillMaxWidth(),
         )
-
-        if (!permanentlyDenied) {
-            Spacer(Modifier.height(Spacing.sm))
-            Text(
-                text = "Android will ask you next. You can change your mind any time in Settings.",
-                style = MaterialTheme.typography.labelSmall,
-                color = PicSiftColors.OnSurfaceVariant,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
+        Spacer(Modifier.height(Spacing.md))
+        Promise()
+        Spacer(Modifier.height(Spacing.md))
     }
 }
 
 @Composable
-private fun PrimaryButton(label: String, onClick: () -> Unit) {
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .height(56.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .background(PicSiftColors.Accent)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
+private fun Promise() {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.sm, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
+        Icon(PicSiftIcons.Shield, null, tint = PicSiftColors.OnSurfaceVariant, modifier = Modifier.size(16.dp))
         Text(
-            text = label,
-            style = MaterialTheme.typography.titleMedium,
-            color = PicSiftColors.Surface,
-            fontWeight = FontWeight.Bold,
+            "No account, no uploads, no internet permission.",
+            style = MaterialTheme.typography.labelSmall,
+            color = PicSiftColors.OnSurfaceVariant,
         )
     }
 }
