@@ -233,10 +233,19 @@ def sweep():
     shot("months-videos")
 
 
+def keep_card(number):
+    """Swipes the card away, again if the slow emulator dropped the gesture."""
+    for _ in range(4):
+        swipe("keep", 2)
+        if position() != number:
+            return
+    raise RuntimeError(f"card {number} did not move")
+
+
 def trim():
     home()
     open_month("September")
-    swipe("keep", 3)
+    keep_card(1)
     tap("^Trim video$", 4)
     _, y = find("^(Pause|Play)$")
     strip = y + 189
@@ -273,10 +282,7 @@ def collage():
     open_month("October")
     for number in range(1, 4):
         tap("^Add to collage$", 1.5)
-        for _ in range(4):
-            swipe("keep", 2)
-            if position() != number:
-                break
+        keep_card(number)
     shot("collage-tray")
     tap("^Create collage", 10)
     made = [f for f in sh("ls /sdcard/Pictures/PicSift", check=False).split() if "collage" in f]
