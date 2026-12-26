@@ -26,7 +26,7 @@ const FPS = 60, WORKERS = 4;
   await browser.close();
   const input = ['-loglevel', 'error', '-y', '-framerate', String(FPS), '-i', path.join(dir, '%05d.jpg')];
   spawnSync('ffmpeg', sheet ? [...input, '-vf', `scale=640:-1,tile=3x${Math.ceil(times.length / 3)}`, '-frames:v', '1', out]
-    : [...input, '-vf', 'scale=out_color_matrix=bt709:out_range=tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
+    : [...input, '-vf', 'scale=out_color_matrix=bt709:out_range=tv,setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709',
       '-c:v', 'libx264', '-preset', 'medium', '-crf', '17', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', out], { stdio: 'inherit' });
   fs.rmSync(dir, { recursive: true });
 })();
