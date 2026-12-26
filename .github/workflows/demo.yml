@@ -3,6 +3,10 @@ name: Demo captures
 # Runs the app on an emulator with a generated gallery and captures every screen.
 on:
   workflow_dispatch:
+    inputs:
+      steps:
+        description: Only these steps, such as trim. Empty runs all.
+        default: ''
 
 permissions:
   contents: read
@@ -51,7 +55,7 @@ jobs:
           cores: 4
           ram-size: 4096M
           heap-size: 576M
-          script: python3 tools/demo/record.py out/gallery out/demo app.apk
+          script: python3 tools/demo/record.py out/gallery out/demo app.apk ${{ inputs.steps }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:

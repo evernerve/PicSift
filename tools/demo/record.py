@@ -3,7 +3,9 @@
 
 Meant for a throwaway emulator: it fills the gallery with sample files and moves some to the trash.
 
-    python3 tools/demo/record.py <sample-gallery-dir> <output-dir> <debug.apk>
+    python3 tools/demo/record.py <sample-gallery-dir> <output-dir> <debug.apk> [step ...]
+
+Name steps, such as trim, to run only those after the setup.
 """
 import re
 import subprocess
@@ -308,7 +310,8 @@ def privacy():
 
 for title, fn in [("setup", setup), ("onboarding", onboarding), ("sweep and review", sweep),
                   ("trim", trim), ("collage", collage), ("buttons", buttons), ("privacy mode", privacy)]:
-    step(title, fn)
+    if not sys.argv[4:] or title in ("setup", "onboarding", *sys.argv[4:]):
+        step(title, fn)
 
 (OUT / "report.txt").write_text("\n".join(failures) or "all steps passed")
 print("REPORT:", (OUT / "report.txt").read_text())

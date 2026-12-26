@@ -198,7 +198,17 @@ fun TrimSheet(
                     modifier = Modifier.alignByBaseline(),
                 )
             }
-            RoundButton(PicSiftIcons.Frame, "Save this frame as a photo", { onGrabFrame(player.currentPosition) })
+            RoundButton(
+                icon = PicSiftIcons.Frame,
+                description = "Save this frame as a photo",
+                // Stops on the frame being saved. It also leaves the decoder to the frame grab, which
+                // gives up on a slow phone when the clip keeps playing next to it.
+                onClick = {
+                    playing = false
+                    player.pause()
+                    onGrabFrame(player.currentPosition)
+                },
+            )
             RoundButton(PicSiftIcons.Close, "Close the editor", onDismiss)
         }
 

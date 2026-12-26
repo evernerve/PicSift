@@ -125,7 +125,10 @@ class FrameExtractor(private val resolver: ContentResolver) {
         return try {
             resolver.openFileDescriptor(uriOf(item), "r")?.use { file ->
                 retriever.setDataSource(file.fileDescriptor)
-                retriever.getFrameAtTime(atMs * 1_000L, MediaMetadataRetriever.OPTION_CLOSEST)
+                // Android's frame decoder times out when the phone is busy, so it gets more than one go.
+                (1..3).firstNotNullOfOrNull {
+                    retriever.getFrameAtTime(atMs * 1_000L, MediaMetadataRetriever.OPTION_CLOSEST)
+                }
             }
         } catch (_: Exception) {
             null
