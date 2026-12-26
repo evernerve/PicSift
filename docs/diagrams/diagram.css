@@ -1,6 +1,6 @@
 @import "tokens.css";
 :root { --a: #00A878; --b: #E5405F; --tint: #00A87814; }
-[data-theme=dark] { --a: #00E5A0; --b: #FF4D6D; --tint: #00E5A012; }
+[data-theme=dark] { --a: #00E5A0; --b: #FF5C75; --tint: #00E5A012; }
 body { position: relative; width: 1600px; }
 h1 { position: absolute; left: 80px; top: 76px; }
 .lead { position: absolute; left: 80px; top: 154px; }
