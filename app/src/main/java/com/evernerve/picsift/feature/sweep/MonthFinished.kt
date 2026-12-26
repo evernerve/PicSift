@@ -8,11 +8,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -159,12 +161,13 @@ private fun Fan(photos: List<MediaItem>, modifier: Modifier) {
                         val size = (0.8f + 0.2f * spread) * if (side == 0f) 1f else 0.9f
                         scaleX = size
                         scaleY = size
-                        translationX = side * 82.dp.toPx() * spread
+                        translationX = side * 0.46f * this.size.width * spread
                         translationY = if (side == 0f) 0f else 14.dp.toPx() * spread
                         rotationZ = side * 11f * spread
                     }
-                    .width(178.dp)
-                    .height(236.dp)
+                    .heightIn(max = 236.dp)
+                    .fillMaxHeight()
+                    .aspectRatio(0.75f, matchHeightConstraintsFirst = true)
                     .clip(RoundedCornerShape(Corner.card))
                     .background(PicSiftColors.SurfaceContainer)
                     .border(3.dp, PicSiftColors.Surface, RoundedCornerShape(Corner.card)),

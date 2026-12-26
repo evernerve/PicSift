@@ -7,8 +7,11 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -140,7 +143,11 @@ fun HeroDeck(modifier: Modifier = Modifier) {
                 .background(Brush.radialGradient(listOf(light.copy(alpha = 0.34f), Color.Transparent))),
         )
 
-        val card = Modifier.size(width = 224.dp, height = 298.dp)
+        val card = Modifier
+            .padding(vertical = 28.dp)
+            .heightIn(max = 298.dp)
+            .fillMaxHeight()
+            .aspectRatio(0.75f, matchHeightConstraintsFirst = true)
         Landscape(
             index + 1,
             Modifier
