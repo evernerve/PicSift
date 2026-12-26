@@ -1,23 +1,27 @@
 <!doctype html><meta charset="utf-8"><title>PicSift store images</title><link rel="stylesheet" href="stills.css">
 <!-- One panel is 1290x2796. Six stand side by side; render-stills.cjs cuts them apart. Screens are real captures. -->
 <style>
-body { width: 7740px; height: 2796px; display: flex; color: #fff; background: #000; }
+body { width: 7740px; height: 2796px; display: flex; color: #F4F3EE; background: #000; }
 section { position: relative; width: 1290px; height: 2796px; overflow: hidden; flex: none; }
 .bg { position: absolute; inset: -160px; background-size: cover; background-position: center; filter: blur(46px) saturate(1.25) brightness(.8); }
 h1 { position: absolute; left: 100px; right: 60px; top: 190px; font-size: 148px; text-wrap: balance; }
 p { position: absolute; left: 104px; right: 120px; top: 530px; font-size: 54px; line-height: 1.28; letter-spacing: -.02em; font-weight: 500; opacity: .86; text-wrap: pretty; }
-.badge { position: absolute; border-radius: 50%; display: grid; place-items: center; font-weight: 800; color: #000; }
+svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.hot { position: absolute; width: 208px; height: 208px; border-radius: 50%; display: grid; place-items: center; color: #0B0F0D; background: #00E5A0; }
+.hot svg { width: 88px; }
+.stamp { position: absolute; left: 47px; top: 47px; display: flex; align-items: center; gap: 21px; height: 136px; padding: 0 58px 0 42px; border-radius: 68px; background: #00E5A0; color: #0B0F0D; font-size: 58px; font-weight: 700; letter-spacing: -.025em; }
+.stamp svg { width: 68px; }
 </style>
 <section><div class="bg" style="background-image:url(media/thumb/IMG_20261102_091500.jpg)"></div>
   <h1>A month is a tidy size</h1><p>Your gallery in small, finishable pieces.</p>
   <div class="phone" style="transform:translate(159px,790px) scale(.9)"><i style="background-image:url(media/months.webp)"></i></div></section>
-<section><div class="bg" style="background-image:url(media/thumb/IMG_20261111_121500.jpg)"></div>
+<section><div class="bg" style="background-image:url(media/thumb/IMG_20261108_111500.jpg)"></div>
   <h1>Right keeps. Left&nbsp;bins.</h1><p>A flick is enough, and undo is always there.</p>
-  <div class="phone" style="transform:translate(159px,790px) scale(.9)"><i style="background-image:url(media/card-07.webp)"></i>
-    <div class="fly" id="fly"></div><div class="badge" style="width:210px;height:210px;left:735px;top:1928px;background:#00E5A0;font-size:104px">✓</div></div></section>
+  <div class="phone" style="transform:translate(159px,790px) scale(.9)"><i style="background-image:url(media/card-05.webp)"></i>
+    <div class="fly" id="fly"><div class="stamp"><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>Keep</div></div><div class="hot" id="hot"><svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg></div></div></section>
 <section><div class="bg" style="background-image:url(media/thumb/IMG_20261120_151500.jpg)"></div>
   <h1>Nothing goes unseen</h1><p>Review every marked photo before it moves to the trash.</p>
-  <div class="phone" style="transform:translate(159px,790px) scale(.9)"><i style="background-image:url(media/system-confirm.webp)"></i></div></section>
+  <div class="phone" style="transform:translate(159px,790px) scale(.9)"><i style="background-image:url(media/review.webp)"></i></div></section>
 <section><div class="bg" style="background-image:url(media/thumb/IMG_20260905_101500.jpg)"></div>
   <h1>Trim while you&nbsp;tidy</h1><p>Cut, speed up or shrink a video without leaving the sweep.</p>
   <div class="phone" style="transform:translate(159px,790px) scale(.9)"><i style="background-image:url(media/trim-speed.webp)"></i></div></section>
@@ -28,8 +32,10 @@ p { position: absolute; left: 104px; right: 120px; top: 530px; font-size: 54px; 
 <section style="background:#000"><h1 style="top:900px;font-size:190px;right:0">No account.<br>No uploads.<br><span style="color:#00E5A0">No internet permission.</span></h1>
   <img src="media/icon.png" style="position:absolute;left:100px;top:300px;width:420px;border-radius:96px;box-shadow:0 0 0 3px #2a2a30">
   <p style="top:1940px">Free and open source for Android&nbsp;11 and newer.</p></section>
+<script src="data.js"></script>
 <script>
-const fly = document.getElementById('fly');
-Object.assign(fly.style, { left: '42px', top: '306px', width: '996px', height: '1705px', right: 'auto', bottom: 'auto', borderRadius: '68px', overflow: 'hidden', transform: 'translate(330px,-60px) rotate(8deg)', boxShadow: '0 60px 120px #000b',
-  background: 'linear-gradient(90deg,#00e5a000,#00e5a080), linear-gradient(#16161A,#16161A) 0 1632px/996px 73px no-repeat, url(media/card-06.webp) -42px -306px/1080px 2400px' });
+const [x, y, w, h] = CARDS[3];
+Object.assign(document.getElementById('fly').style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px`, right: 'auto', bottom: 'auto', borderRadius: '68px', overflow: 'hidden',
+  transform: 'translate(330px,-60px) rotate(8deg)', boxShadow: '0 60px 120px #000b', background: `url(media/card-04.webp) ${-x}px ${-y}px/1080px 2400px` });
+Object.assign(document.getElementById('hot').style, { left: `${BUTTONS.keep[0] - 104}px`, top: `${BUTTONS.keep[1] - 104}px` });
 </script>
