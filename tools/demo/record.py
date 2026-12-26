@@ -22,7 +22,11 @@ failures = []
 
 
 def adb(*args, check=True, binary=False):
-    r = subprocess.run(["adb", *args], capture_output=True, timeout=180)
+    # A freshly started emulator sometimes swallows a command, so a hanging one gets a second chance.
+    try:
+        r = subprocess.run(["adb", *args], capture_output=True, timeout=120)
+    except subprocess.TimeoutExpired:
+        r = subprocess.run(["adb", *args], capture_output=True, timeout=240)
     if check and r.returncode:
         raise RuntimeError(f"adb {' '.join(args)}: {r.stderr.decode(errors='replace')}")
     return r.stdout if binary else r.stdout.decode(errors="replace")
