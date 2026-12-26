@@ -188,7 +188,8 @@ def trim():
     _, y = find("^TRIM$")
     strip = y + 135
     shot("trim-open")
-    sh(f"input swipe 1020 {strip} 560 {strip} 1200")
+    # Quick, and from the screen edge, where Android listens for its back gesture.
+    sh(f"input swipe 1020 {strip} 560 {strip} 300")
     time.sleep(2)
     shot("trim")
     tap("^2x$", 2)
