@@ -154,6 +154,12 @@ def setup():
     sh(demo + "battery -e level 100 -e plugged false")
     sh(demo + "network -e wifi show -e level 4 -e mobile hide")
     sh(demo + "notifications -e visible false")
+    sh(f"am start -W -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:{PKG}")
+    shot("app-info", 4)
+    sh("input keyevent HOME")
+    time.sleep(2)
+    sh("input swipe 540 1900 540 500 300")
+    shot("app-drawer", 3)
 
 
 def onboarding():

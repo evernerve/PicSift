@@ -1,206 +1,161 @@
-import cairo, math, os, json
+#!/usr/bin/env python3
+"""Draws the PicSift icon: a photo swept off its stack, with the two decisions, keep and delete, behind it.
 
-# ---- Composition defined in a 108x108 adaptive-icon space, centred on (54,54).
-# Android crops adaptive foregrounds to a 66dp-diameter safe circle (radius 33)
-# on fully-round launcher masks. We define the art, measure its true extent,
-# then auto-scale so all ESSENTIAL geometry lands inside radius 33.
+One description of the shapes gives the Android vector drawables and branding/picsift_icon.svg, which
+render.cjs turns into the PNG files.
 
-C = 54.0
-MINT   = (0x00/255, 0xE5/255, 0xA0/255)
-ROSE   = (0xFF/255, 0x4D/255, 0x6D/255)
-CARD   = (0x0D/255, 0x0D/255, 0x0F/255)
-GREY   = (0x3A/255, 0x3A/255, 0x44/255)
-GREY2  = (0x5C/255, 0x5C/255, 0x6A/255)
-BLACK  = (0.0, 0.0, 0.0)
+    pip install shapely
+    python3 tools/icon/gen_icon.py && node tools/icon/render.cjs
+"""
+from pathlib import Path
 
-CARD_W, CARD_H, CARD_R = 35.0, 43.0, 6.5
-CARD_CX, CARD_CY = 47.0, 44.0
-CARD_ROT = math.radians(-9)
-STROKE = 3.2
+from shapely import affinity
+from shapely.geometry import box
 
-# specks: (cx, cy, r, alpha) -- a trail leaving the card's lower-right on one diagonal
-# (cx, cy, r, alpha, essential) -- the smallest speck is decorative and is allowed
-# to bleed past the safe circle rather than forcing the whole composition smaller.
-SPECKS = [(64.0, 66.0, 4.9, 1.00, True), (71.0, 73.0, 3.1, 0.80, True),
-          (76.8, 78.8, 2.0, 0.56, False)]
+ROOT = Path(__file__).resolve().parents[2]
+RES = ROOT / "app/src/main/res/drawable"
 
-def rot(x, y, a):
-    return x*math.cos(a) - y*math.sin(a), x*math.sin(a) + y*math.cos(a)
+# An adaptive icon is 108 units wide. Launchers show the middle 72, and only a circle of radius 33 is
+# certain to survive every mask, so the drawing is scaled to sit inside that.
+FIT = dict(scale=0.94, dx=0.9, dy=-0.6)
 
-def art_points():
-    """Every extreme point of the artwork, as (x, y, pad)."""
-    pts = []
-    for sx in (-1, 1):
-        for sy in (-1, 1):
-            # inset by the rounded-corner pullback along the diagonal
-            px = sx*(CARD_W/2) - sx*CARD_R*0.293
-            py = sy*(CARD_H/2) - sy*CARD_R*0.293
-            rx, ry = rot(px, py, CARD_ROT)
-            pts.append((CARD_CX+rx, CARD_CY+ry, STROKE/2))
-    for cx, cy, r, _, essential in SPECKS:
-        if essential:
-            pts.append((cx, cy, r))
-    return pts
+# centre x, centre y, width, height, corner, rotation
+BIN = (42, 59.5, 31, 42, 8.5, -26)
+KEEP = (49, 56, 33, 45, 8.7, -8)
+PHOTO = (59, 53, 34.5, 47, 9, 10)
 
-def bbox_centre():
-    pts = art_points()
-    xs0 = min(x-p for x,_,p in pts); xs1 = max(x+p for x,_,p in pts)
-    ys0 = min(y-p for _,y,p in pts); ys1 = max(y+p for _,y,p in pts)
-    return (xs0+xs1)/2, (ys0+ys1)/2
 
-W_CARD = 0.72   # visual weight of the card vs the trail
-_bx, _by = bbox_centre()
-_tx = W_CARD*CARD_CX + (1.0-W_CARD)*_bx
-_ty = W_CARD*CARD_CY + (1.0-W_CARD)*_by
-OFF_X, OFF_Y = (C - _tx), (C - _ty)
+def card(cx, cy, w, h, r, _):
+    x, y, a, b = cx - w / 2, cy - h / 2, w - 2 * r, h - 2 * r
+    return (f"M{x + r:.2f},{y:.2f}h{a:.2f}a{r},{r} 0 0 1 {r},{r}v{b:.2f}a{r},{r} 0 0 1 -{r},{r}"
+            f"h-{a:.2f}a{r},{r} 0 0 1 -{r},-{r}v-{b:.2f}a{r},{r} 0 0 1 {r},-{r}z")
 
-def extent():
-    """Max radius from the icon centre, measured AFTER centring."""
-    return max(math.hypot(x+OFF_X-C, y+OFF_Y-C) + p for x, y, p in art_points())
 
-SAFE_R = 33.0
-SCALE_FIT = min(1.0, SAFE_R / extent())
+def photo():
+    """Sky, sun and two hills, cut to the card's outline so that nothing needs a clip path."""
+    cx, cy, w, h, r, _ = PHOTO
+    x0, y0, x1, y1 = cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2
+    X, Y = (lambda v: f"{x0 + v * w:.2f}"), (lambda v: f"{y0 + v * h:.2f}")
+    bottom = f"V{y1 - r:.2f}a{r},{r} 0 0 1 -{r},{r}H{x0 + r:.2f}a{r},{r} 0 0 1 -{r},-{r}z"
+    sky = f"M{x0:.2f},{Y(.79)}V{y0 + r:.2f}a{r},{r} 0 0 1 {r},-{r}H{x1 - r:.2f}a{r},{r} 0 0 1 {r},{r}V{Y(.73)}L{X(.7)},{Y(.95)}H{X(.3)}z"
+    far = f"M{x0:.2f},{Y(.64)}C{X(.14)},{Y(.53)} {X(.32)},{Y(.52)} {X(.5)},{Y(.68)}S{X(.85)},{Y(.79)} {x1:.2f},{Y(.68)}{bottom}"
+    ridge = lambda up: f"{Y(.785 - up)}C{X(.2)},{Y(.8 - up)} {X(.4)},{Y(.88 - up)} {X(.6)},{Y(.8 - up)}S{X(.92)},{Y(.73 - up)} {x1:.2f},{Y(.725 - up)}"
+    near = f"M{x0:.2f},{ridge(0)}{bottom}"
+    # The themed icon shows the near hill as a gap of even width.
+    gap = (f"M{x0:.2f},{ridge(.045)}V{Y(.725)}C{X(.92)},{Y(.73)} {X(.8)},{Y(.72)} {X(.6)},{Y(.8)}"
+           f"S{X(.2)},{Y(.8)} {x0:.2f},{Y(.785)}z")
+    return sky, far, near, gap
 
-def rrect(cr, x, y, w, h, r):
-    cr.new_sub_path()
-    cr.arc(x+w-r, y+r,   r, -math.pi/2, 0)
-    cr.arc(x+w-r, y+h-r, r, 0, math.pi/2)
-    cr.arc(x+r,   y+h-r, r, math.pi/2, math.pi)
-    cr.arc(x+r,   y+r,   r, math.pi, 1.5*math.pi)
-    cr.close_path()
 
-def draw_foreground(cr, px, bleed=1.0):
-    """Draw art into a px-by-px surface. bleed=1.0 -> 108dp viewport."""
-    s = px / 108.0
-    cr.save()
-    cr.scale(s, s)
-    cr.translate(C, C); cr.scale(SCALE_FIT*bleed, SCALE_FIT*bleed); cr.translate(-C, -C)
-    cr.translate(OFF_X, OFF_Y)
+def circle(cx, cy, r):
+    return f"M{cx - r:.2f},{cy:.2f}a{r},{r} 0 1 0 {2 * r},0a{r},{r} 0 1 0 -{2 * r},0z"
 
-    # --- photo card
-    cr.save()
-    cr.translate(CARD_CX, CARD_CY); cr.rotate(CARD_ROT); cr.translate(-CARD_CX, -CARD_CY)
-    rrect(cr, CARD_CX-CARD_W/2, CARD_CY-CARD_H/2, CARD_W, CARD_H, CARD_R)
-    cr.set_source_rgb(*CARD); cr.fill_preserve()
-    cr.set_source_rgb(*MINT); cr.set_line_width(STROKE); cr.stroke()
 
-    # horizon + peak inside the card (mushes gracefully at small sizes)
-    cr.set_source_rgb(*GREY2); cr.set_line_width(2.6)
-    cr.set_line_cap(cairo.LINE_CAP_ROUND); cr.set_line_join(cairo.LINE_JOIN_ROUND)
-    cr.move_to(CARD_CX-11.5, CARD_CY+12.0)
-    cr.line_to(CARD_CX-2.5,  CARD_CY+2.5)
-    cr.line_to(CARD_CX+3.5,  CARD_CY+8.5)
-    cr.line_to(CARD_CX+8.0,  CARD_CY+4.0)
-    cr.line_to(CARD_CX+12.0, CARD_CY+12.0)
-    cr.stroke()
+SKY, FAR, NEAR, GAP = photo()
+SUN = circle(PHOTO[0] + .1 * PHOTO[2], PHOTO[1] - .08 * PHOTO[3], 6.8)
 
-    # sun
-    cr.set_source_rgb(*MINT)
-    cr.arc(CARD_CX-8.5, CARD_CY-11.0, 3.6, 0, 2*math.pi); cr.fill()
-    cr.restore()
 
-    # --- sifted-out specks falling away
-    for cx, cy, r, a, _ in SPECKS:
-        cr.set_source_rgba(*ROSE, a)
-        cr.arc(cx, cy, r, 0, 2*math.pi); cr.fill()
+def across(shape, *stops):
+    return ("linear", (shape[0] - shape[2] / 2, shape[1], shape[0] + shape[2] / 2, shape[1]), stops)
 
-    cr.restore()
 
-def render(px, path, background=True, bleed=1.0, round_mask=False):
-    surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, px, px)
-    cr = cairo.Context(surf)
-    if background:
-        if round_mask:
-            cr.arc(px/2, px/2, px/2, 0, 2*math.pi); cr.clip()
-        cr.set_source_rgb(*BLACK); cr.paint()
-    draw_foreground(cr, px, bleed)
-    surf.write_to_png(path)
+def down(top, bottom, *stops):
+    return ("linear", (54, top, 54, bottom), stops)
 
-out = "/sessions/dazzling-keen-bardeen/mnt/outputs/icon"
-# legacy mipmap PNGs (adaptive foreground is 1.5x the legacy visual size, so bleed up)
-for name, px in [("mdpi",48),("hdpi",72),("xhdpi",96),("xxhdpi",144),("xxxhdpi",192)]:
-    render(px, f"{out}/ic_launcher_{name}.png", bleed=1.52)
-    render(px, f"{out}/ic_launcher_round_{name}.png", bleed=1.52, round_mask=True)
-render(512, f"{out}/play_store_512.png", bleed=1.52)
-render(432, f"{out}/adaptive_foreground_432.png", background=False)
-render(320, f"{out}/preview_320.png", bleed=1.52)
 
-print(json.dumps({"art_extent_dp": round(extent(),2), "safe_radius_dp": SAFE_R,
-                  "scale_to_fit": round(SCALE_FIT,4), "centring_offset": [round(OFF_X,2), round(OFF_Y,2)]}, indent=2))
-print("files:", sorted(os.listdir(out)))
+BACKGROUND = [("M0,0h108v108h-108z", "#0A0716", 0),
+              ("M0,0h108v108h-108z", ("radial", (58, 50, 54), ((0, "#9958369F"), (1, "#0058369F"))), 0)]
+SHADE = ((0, "#0005020C"), (.75, "#8005020C"), (1, "#8005020C"))
+FOREGROUND = [
+    (card(*BIN), "#FF5C75", BIN), (card(*BIN), across(BIN, *SHADE), BIN),
+    (card(*KEEP), "#00E5A0", KEEP), (card(*KEEP), across(KEEP, *SHADE), KEEP),
+    (SKY, down(PHOTO[1] - PHOTO[3] / 2, PHOTO[1] + PHOTO[3] / 2,
+               (0, "#FF3E2391"), (.33, "#FFC2409B"), (.67, "#FFFF6F7D"), (1, "#FFFFC078")), PHOTO),
+    (SUN, "#FFF4DA", PHOTO), (FAR, "#8A2F7C", PHOTO), (NEAR, "#33155C", PHOTO),
+]
 
-# ------------------------------------------------------------------ #
-#  Android vector drawables, emitted from the SAME geometry as the PNGs
-#  so the adaptive icon can never drift out of sync with the rasters.
-# ------------------------------------------------------------------ #
-def hexof(rgb):
-    return "#%02X%02X%02X" % tuple(int(round(c*255)) for c in rgb)
 
-def rrect_path(w, h, r, cx, cy):
-    x0, y0, x1, y1 = cx-w/2, cy-h/2, cx+w/2, cy+h/2
-    return (f"M{x0+r:.2f},{y0:.2f} L{x1-r:.2f},{y0:.2f} "
-            f"A{r:.2f},{r:.2f} 0 0 1 {x1:.2f},{y0+r:.2f} L{x1:.2f},{y1-r:.2f} "
-            f"A{r:.2f},{r:.2f} 0 0 1 {x1-r:.2f},{y1:.2f} L{x0+r:.2f},{y1:.2f} "
-            f"A{r:.2f},{r:.2f} 0 0 1 {x0:.2f},{y1-r:.2f} L{x0:.2f},{y0+r:.2f} "
-            f"A{r:.2f},{r:.2f} 0 0 1 {x0+r:.2f},{y0:.2f} Z")
+def outline(shape, grow=0.0):
+    cx, cy, w, h, r, turn = shape
+    core = box(cx - w / 2 + r, cy - h / 2 + r, cx + w / 2 - r, cy + h / 2 - r).buffer(r + grow, quad_segs=24)
+    return affinity.rotate(core, turn, origin=(cx, cy))
 
-def circle_path(cx, cy, r):
-    return (f"M{cx-r:.2f},{cy:.2f} A{r:.2f},{r:.2f} 0 1 0 {cx+r:.2f},{cy:.2f} "
-            f"A{r:.2f},{r:.2f} 0 1 0 {cx-r:.2f},{cy:.2f} Z")
 
-def foreground_xml(mono=False):
-    L = []
-    L.append('<?xml version="1.0" encoding="utf-8"?>')
-    L.append('<!-- PicSift launcher %s. GENERATED by tools/icon/gen_icon.py — edit the script, not this file. -->' % ('monochrome (themed-icon) layer' if mono else 'foreground'))
-    L.append('<vector xmlns:android="http://schemas.android.com/apk/res/android"')
-    L.append('    android:width="108dp" android:height="108dp"')
-    L.append('    android:viewportWidth="108" android:viewportHeight="108">')
-    L.append(f'  <group android:pivotX="{C}" android:pivotY="{C}"'
-             f' android:scaleX="{SCALE_FIT:.4f}" android:scaleY="{SCALE_FIT:.4f}">')
-    L.append(f'   <group android:translateX="{OFF_X:.2f}" android:translateY="{OFF_Y:.2f}">')
-    # card, rotated as a group
-    L.append(f'    <group android:pivotX="{CARD_CX}" android:pivotY="{CARD_CY}"'
-             f' android:rotation="{math.degrees(CARD_ROT):.1f}">')
-    L.append(f'     <path android:pathData="{rrect_path(CARD_W, CARD_H, CARD_R, CARD_CX, CARD_CY)}"')
-    L.append(f'           android:fillColor="{"#00000000" if mono else hexof(CARD)}"')
-    L.append(f'           android:strokeColor="{"#FFFFFF" if mono else hexof(MINT)}" android:strokeWidth="{STROKE}"'
-             f' android:strokeLineJoin="round"/>')
-    L.append(f'     <path android:pathData="M{CARD_CX-11.5:.2f},{CARD_CY+12.0:.2f}'
-             f' L{CARD_CX-2.5:.2f},{CARD_CY+2.5:.2f} L{CARD_CX+3.5:.2f},{CARD_CY+8.5:.2f}'
-             f' L{CARD_CX+8.0:.2f},{CARD_CY+4.0:.2f} L{CARD_CX+12.0:.2f},{CARD_CY+12.0:.2f}"')
-    L.append(f'           android:strokeColor="{"#FFFFFF" if mono else hexof(GREY2)}" android:strokeWidth="2.6"'
-             f' android:strokeLineCap="round" android:strokeLineJoin="round"/>')
-    L.append(f'     <path android:pathData="{circle_path(CARD_CX-8.5, CARD_CY-11.0, 3.6)}"'
-             f' android:fillColor="{"#FFFFFF" if mono else hexof(MINT)}"/>')
-    L.append('    </group>')
-    for cx, cy, r, a, _ in SPECKS:
-        L.append(f'    <path android:pathData="{circle_path(cx, cy, r)}"'
-                 f' android:fillColor="{"#FFFFFF" if mono else hexof(ROSE)}" android:fillAlpha="{a:.2f}"/>')
-    L.append('   </group>')
-    L.append('  </group>')
-    L.append('</vector>')
-    return "\n".join(L) + "\n"
+def polygon(shape):
+    points = list(shape.exterior.coords)
+    return "M" + "L".join(f"{x:.2f},{y:.2f}" for x, y in points[:-1]) + "z"
 
-BG = '''<?xml version="1.0" encoding="utf-8"?>
-<!-- PicSift launcher background: flat true black, matching the app surface. -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp" android:height="108dp"
-    android:viewportWidth="108" android:viewportHeight="108">
-  <path android:pathData="M0,0h108v108h-108z" android:fillColor="#000000"/>
-</vector>
-'''
 
-LAUNCHER = '''<?xml version="1.0" encoding="utf-8"?>
-<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@drawable/ic_launcher_background"/>
-    <foreground android:drawable="@drawable/ic_launcher_foreground"/>
-    <monochrome android:drawable="@drawable/ic_launcher_monochrome"/>
-</adaptive-icon>
-'''
+def monochrome():
+    """Themed icons get one colour, so the cards are told apart by gaps instead."""
+    gap = 2.4
+    keep = outline(KEEP).difference(outline(PHOTO, gap))
+    back = outline(BIN).difference(outline(KEEP, gap)).difference(outline(PHOTO, gap))
+    part = lambda s: max(getattr(s, "geoms", [s]), key=lambda g: g.area)
+    return [(polygon(part(back)), "#66FFFFFF", 0), (polygon(part(keep)), "#A6FFFFFF", 0),
+            (card(*PHOTO) + SUN + GAP, "#FFFFFF", PHOTO)]
 
-for fn, body in [("ic_launcher_foreground.xml", foreground_xml()),
-                 ("ic_launcher_monochrome.xml", foreground_xml(mono=True)),
-                 ("ic_launcher_background.xml", BG),
-                 ("ic_launcher.xml", LAUNCHER)]:
-    open(os.path.join(out, fn), "w").write(body)
-print("vector drawables written")
+
+def argb(c):
+    return c if len(c) == 9 else "#FF" + c[1:]
+
+
+def vector(title, paths, fit):
+    out = ['<?xml version="1.0" encoding="utf-8"?>',
+           f"<!-- PicSift launcher {title}. GENERATED by tools/icon/gen_icon.py: edit the script, not this file. -->",
+           '<vector xmlns:android="http://schemas.android.com/apk/res/android"',
+           '    xmlns:aapt="http://schemas.android.com/aapt"',
+           '    android:width="108dp" android:height="108dp"',
+           '    android:viewportWidth="108" android:viewportHeight="108">']
+    if fit:
+        out.append(f'  <group android:pivotX="54" android:pivotY="54" android:scaleX="{FIT["scale"]}" android:scaleY="{FIT["scale"]}" '
+                   f'android:translateX="{FIT["dx"]}" android:translateY="{FIT["dy"]}">')
+    for data, fill, shape in paths:
+        if shape:
+            out.append(f'  <group android:pivotX="{shape[0]}" android:pivotY="{shape[1]}" android:rotation="{shape[5]}">')
+        start = f'    <path android:pathData="{data}" android:fillType="evenOdd"'
+        if isinstance(fill, str):
+            out.append(f'{start} android:fillColor="{argb(fill)}"/>')
+        else:
+            kind, at, stops = fill
+            names = ("startX", "startY", "endX", "endY") if kind == "linear" else ("centerX", "centerY", "gradientRadius")
+            place = " ".join(f'android:{n}="{v:.2f}"' for n, v in zip(names, at))
+            out += [f"{start}>", '      <aapt:attr name="android:fillColor">',
+                    f'        <gradient android:type="{kind}" {place}>',
+                    *(f'          <item android:offset="{o}" android:color="{c}"/>' for o, c in stops),
+                    "        </gradient>", "      </aapt:attr>", "    </path>"]
+        if shape:
+            out.append("  </group>")
+    if fit:
+        out.append("  </group>")
+    return "\n".join([*out, "</vector>", ""])
+
+
+def svg(paths, fit, prefix):
+    defs, body = [], []
+    for i, (data, fill, shape) in enumerate(paths):
+        opacity = 1
+        if isinstance(fill, str):
+            c = argb(fill)
+            paint, opacity = "#" + c[3:], int(c[1:3], 16) / 255
+        else:
+            kind, at, stops = fill
+            names = ("x1", "y1", "x2", "y2") if kind == "linear" else ("cx", "cy", "r")
+            place = " ".join(f'{n}="{v:.2f}"' for n, v in zip(names, at))
+            items = "".join(f'<stop offset="{o}" stop-color="#{c[3:]}" stop-opacity="{int(c[1:3], 16) / 255:.3f}"/>' for o, c in stops)
+            defs.append(f'<{kind}Gradient id="{prefix}{i}" gradientUnits="userSpaceOnUse" {place}>{items}</{kind}Gradient>')
+            paint = f"url(#{prefix}{i})"
+        turn = f' transform="rotate({shape[5]} {shape[0]} {shape[1]})"' if shape else ""
+        body.append(f'<path d="{data}" fill="{paint}" fill-opacity="{opacity:.3f}" fill-rule="evenodd"{turn}/>')
+    s = FIT["scale"]
+    move = f' transform="translate({FIT["dx"] + 54 * (1 - s):.3f} {FIT["dy"] + 54 * (1 - s):.3f}) scale({s})"' if fit else ""
+    return f'<defs>{"".join(defs)}</defs><g{move}>{"".join(body)}</g>'
+
+
+mono = monochrome()
+for name, title, paths, fit in [("background", "background", BACKGROUND, False), ("foreground", "foreground", FOREGROUND, True),
+                                ("monochrome", "monochrome (themed icon) layer", mono, True)]:
+    (RES / f"ic_launcher_{name}.xml").write_text(vector(title, paths, fit))
+frame = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="18 18 72 72">'
+(ROOT / "branding/picsift_icon.svg").write_text(frame + svg(BACKGROUND, False, "b") + svg(FOREGROUND, True, "f") + "</svg>\n")
+(ROOT / "branding/picsift_icon_themed.svg").write_text(frame + svg(mono, True, "m") + "</svg>\n")
