@@ -118,6 +118,9 @@ cannot open a network connection, and you can verify that in
 [`AndroidManifest.xml`](app/src/main/AndroidManifest.xml). There's no account, no analytics, no
 crash reporting, no ads.
 
+For the same reason it cannot look for updates by itself. *View options → Check for updates* shows the
+version you have and opens the download page in your browser.
+
 The build check fails if the finished APK asks for `INTERNET`. The libraries it uses add a few
 housekeeping permissions (such as reading network state and keeping a background export alive), none
 of which can send data.

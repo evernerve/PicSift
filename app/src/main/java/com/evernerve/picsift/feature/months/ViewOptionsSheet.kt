@@ -40,6 +40,8 @@ fun ViewOptionsSheet(
     onRescan: () -> Unit,
     reminderHour: Int?,
     onSetReminder: (Int?) -> Unit,
+    version: String,
+    onCheckForUpdates: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     ModalBottomSheet(
@@ -49,7 +51,9 @@ fun ViewOptionsSheet(
         containerColor = PicSiftColors.SurfaceContainer,
         contentColor = PicSiftColors.Paper,
     ) {
-        ViewOptions(state, onSetSort, onToggleCompleted, onRescan, reminderHour, onSetReminder)
+        ViewOptions(
+            state, onSetSort, onToggleCompleted, onRescan, reminderHour, onSetReminder, version, onCheckForUpdates,
+        )
     }
 }
 
@@ -62,6 +66,9 @@ fun ViewOptions(
     /** Hour of the daily reminder, or null while it is off. */
     reminderHour: Int?,
     onSetReminder: (Int?) -> Unit,
+    /** The version that is installed, to compare with the one on the download page. */
+    version: String,
+    onCheckForUpdates: () -> Unit,
     padding: PaddingValues = PaddingValues(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.lg),
 ) {
     Column(Modifier.padding(padding)) {
@@ -102,6 +109,29 @@ fun ViewOptions(
             )
             Icon(
                 PicSiftIcons.Rescan,
+                contentDescription = null,
+                tint = PicSiftColors.OnSurfaceVariant,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+        Row(
+            Modifier
+                .pressable(onClick = onCheckForUpdates, pressedScale = 0.98f, onClickLabel = "Open the download page")
+                .fillMaxWidth()
+                .height(64.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column {
+                Text("Check for updates", style = MaterialTheme.typography.titleMedium, color = PicSiftColors.Paper)
+                Text(
+                    "You have $version. Opens in your browser.",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = PicSiftColors.OnSurfaceVariant,
+                )
+            }
+            Icon(
+                PicSiftIcons.ArrowRight,
                 contentDescription = null,
                 tint = PicSiftColors.OnSurfaceVariant,
                 modifier = Modifier.size(22.dp),

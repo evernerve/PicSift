@@ -25,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        steps: ${{ fromJSON(inputs.steps && format('["{0}"]', inputs.steps) || '["sweep trim collage buttons privacy videos daily more", "piles search refused similar shrink taste"]') }}
+        steps: ${{ fromJSON(inputs.steps && format('["{0}"]', inputs.steps) || '["sweep trim collage buttons privacy updates videos daily more", "piles search refused similar shrink taste"]') }}
     steps:
       - uses: actions/checkout@v4
       - name: Free disk space for the emulator image
