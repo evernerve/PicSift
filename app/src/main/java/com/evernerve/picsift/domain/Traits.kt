@@ -58,8 +58,8 @@ object Meaning {
 /** Crispness and light, measured on a small grey copy of the photo. */
 object Sharpness {
 
-    /** Below this even the crispest part of a photo is soft. Set on 150 photos, blurred step by step. */
-    const val BLURRY = 0.45f
+    /** Below this even the crispest part of a photo is soft. Set on 166 photos, blurred step by step. */
+    const val BLURRY = 0.42f
 
     /** Below this the brightest parts of a photo are still black to the eye. */
     const val DARK = 45
@@ -76,8 +76,8 @@ object Sharpness {
      */
     fun of(grey: IntArray, width: Int, height: Int): Float {
         if (width < TILES * 3 || height < TILES * 3) return 1f
-        val ratios = FloatArray(TILES * TILES)
-        var strongest = 0f
+        val detail = FloatArray(TILES * TILES)
+        val edges = FloatArray(TILES * TILES)
         for (row in 0 until TILES) for (column in 0 until TILES) {
             var fine = 0L
             var coarse = 0L
@@ -94,12 +94,13 @@ object Sharpness {
                     count++
                 }
             }
-            val edges = coarse.toFloat() / count
-            strongest = maxOf(strongest, edges)
-            // The constant keeps sensor noise in an empty tile from counting as detail.
-            ratios[row * TILES + column] = fine.toFloat() / count / (edges + 2f)
+            detail[row * TILES + column] = fine.toFloat() / count
+            edges[row * TILES + column] = coarse.toFloat() / count
         }
-        if (strongest < 4f) return 1f
+        if (edges.max() < 4f) return 1f
+        // Grain is everywhere, so the emptiest tile shows how much of the detail is only that.
+        val grain = detail.min().coerceAtMost(2f)
+        val ratios = FloatArray(detail.size) { (detail[it] - grain) / (edges[it] + 2f) }
         ratios.sort()
         return ratios.takeLast(COUNTED).average().toFloat()
     }

@@ -106,6 +106,13 @@ class SharpnessTest {
     }
 
     @Test
+    fun `grain does not hide blur`() {
+        val random = Random(9)
+        val grainy = blur(blocks(), 6).map { (it + random.nextInt(-1, 2)).coerceIn(0, 255) }.toIntArray()
+        assertTrue(Sharpness.of(grainy, side, side) < Sharpness.BLURRY)
+    }
+
+    @Test
     fun `one sharp corner is enough`() {
         val soft = blur(blocks(), 6)
         val crisp = blocks()
