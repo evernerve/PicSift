@@ -117,7 +117,7 @@ class TrashRun(
                         trashed = trashed.size,
                         bytes = requested.filter { it.id in trashed }.sumOf { it.sizeBytes },
                         allowed = allowed,
-                        stuckIn = requested.filter { it.id !in trashed }.map { it.folder.trimEnd('/') }.distinct().take(2),
+                        stuckIn = requested.filter { it.id !in trashed }.map { trash.placeOf(it) }.distinct().take(2),
                     )
                 )
             } catch (e: Exception) {

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- It installs beside the released app, and two icons with one name get mixed up. -->
+    <string name="app_name">PicSift Test</string>
+</resources>
