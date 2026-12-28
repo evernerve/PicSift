@@ -570,10 +570,12 @@ def sdcard():
         picture.save(OUT / name, exif=exif)
         sh(f"mkdir -p /storage/{card}/DCIM")
         adb("push", str(OUT / name), f"/storage/{card}/DCIM/{name}")
+        # Android only believes the date inside a photo when the file is about as old.
+        sh(f"touch -d '2004-03-{number + 1:02} 12:00:00' /storage/{card}/DCIM/{name}")
         (OUT / name).unlink()
     sh(f"content call --uri content://media --method scan_volume --arg {card.lower()}")
     where = "--where \"_display_name LIKE 'card-%'\""
-    rows = sh(f"content query --uri content://media/external/images/media --projection _id:volume_name:_data {where}")
+    rows = sh(f"content query --uri content://media/external/images/media --projection _id:volume_name:datetaken:_data {where}")
     print("CARD", rows)
     ids = re.findall(r"_id=(\d+)", rows)
     if len(ids) != 3:
