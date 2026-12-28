@@ -255,8 +255,7 @@ private fun Header(
                     text = when {
                         state.loading && state.cards.isEmpty() -> "Looking through your gallery"
                         state.completedCount == 0 -> "${itemCount(state.totalItems)}, ${formatBytes(state.totalBytes)}"
-                        else -> "${(state.overallProgress * 100).roundToInt()}% sifted, " +
-                            "${state.completedCount} of ${state.cards.size} months done"
+                        else -> "${(state.overallProgress * 100).roundToInt()}% sifted"
                     },
                     style = MaterialTheme.typography.labelLarge,
                     color = PicSiftColors.OnSurfaceVariant,
