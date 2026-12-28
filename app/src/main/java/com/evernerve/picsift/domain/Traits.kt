@@ -58,8 +58,8 @@ object Meaning {
 /** Crispness and light, measured on a small grey copy of the photo. */
 object Sharpness {
 
-    /** Below this even the crispest part of a photo is soft. Set on 166 photos, blurred step by step. */
-    const val BLURRY = 0.42f
+    /** Below this even the crispest edges are soft. Set on 190 pictures, blurred step by step. */
+    const val BLURRY = 0.38f
 
     /** Below this the brightest parts of a photo are still black to the eye. */
     const val DARK = 45
@@ -67,20 +67,26 @@ object Sharpness {
     private const val TILES = 8
     private const val COUNTED = 6
 
+    /** An edge this strong stands out from grain and gradients. */
+    private const val CLEAR = 16
+
     /**
-     * Compares the finest detail with the coarser edges it sits on, tile by tile, and keeps the best
-     * few tiles: a sharp face in front of a soft background is a sharp photo.
+     * Compares the finest detail with the edges it sits on, tile by tile, and keeps the best few
+     * tiles: a sharp face in front of a soft background is a sharp photo. In each tile only the
+     * strongest two percent count, so the smooth sky around a sharp ridge does not water it down.
      *
-     * Returns 1 for a picture without any edges, such as a clear sky. There is nothing in it that
-     * could be out of focus.
+     * Returns 1 for a picture without any clear edges, such as an empty sky. There is nothing in it
+     * that could be out of focus.
      */
     fun of(grey: IntArray, width: Int, height: Int): Float {
         if (width < TILES * 3 || height < TILES * 3) return 1f
-        val detail = FloatArray(TILES * TILES)
-        val edges = FloatArray(TILES * TILES)
+        val detail = IntArray(TILES * TILES)
+        val edges = IntArray(TILES * TILES)
+        val fine = IntArray(4 * 255 + 1)
+        val coarse = IntArray(2 * 255 + 1)
         for (row in 0 until TILES) for (column in 0 until TILES) {
-            var fine = 0L
-            var coarse = 0L
+            fine.fill(0)
+            coarse.fill(0)
             var count = 0
             for (y in 1 + row * (height - 2) / TILES until 1 + (row + 1) * (height - 2) / TILES) {
                 for (x in 1 + column * (width - 2) / TILES until 1 + (column + 1) * (width - 2) / TILES) {
@@ -89,31 +95,36 @@ object Sharpness {
                     val right = grey[at + 1]
                     val up = grey[at - width]
                     val down = grey[at + width]
-                    fine += abs(4 * grey[at] - left - right - up - down)
-                    coarse += abs(right - left) + abs(down - up)
+                    fine[abs(4 * grey[at] - left - right - up - down)]++
+                    coarse[abs(right - left) + abs(down - up)]++
                     count++
                 }
             }
-            detail[row * TILES + column] = fine.toFloat() / count
-            edges[row * TILES + column] = coarse.toFloat() / count
+            detail[row * TILES + column] = fine.top(count / 50)
+            edges[row * TILES + column] = coarse.top(count / 50)
         }
-        if (edges.max() < 4f) return 1f
         // Grain is everywhere, so the emptiest tile shows how much of the detail is only that.
-        val grain = detail.min().coerceAtMost(2f)
-        val ratios = FloatArray(detail.size) { (detail[it] - grain) / (edges[it] + 2f) }
-        ratios.sort()
-        return ratios.takeLast(COUNTED).average().toFloat()
+        val grain = detail.min().coerceAtMost(6)
+        val ratios = detail.indices
+            .filter { edges[it] >= CLEAR }
+            .map { (detail[it] - grain) / (edges[it] + 2f) }
+        return if (ratios.isEmpty()) 1f else ratios.sorted().takeLast(COUNTED).average().toFloat()
+    }
+
+    /** The value that only [count] entries of this histogram reach. */
+    private fun IntArray.top(count: Int): Int {
+        var above = 0
+        for (value in indices.reversed()) {
+            above += this[value]
+            if (above >= count.coerceAtLeast(1)) return value
+        }
+        return 0
     }
 
     /** The brightness that only one percent of the photo reaches. The moon or a lit window is enough. */
     fun highlights(grey: IntArray): Int {
         val histogram = IntArray(256)
         grey.forEach { histogram[it]++ }
-        var above = 0
-        for (level in 255 downTo 1) {
-            above += histogram[level]
-            if (above * 100 >= grey.size) return level
-        }
-        return 0
+        return histogram.top(grey.size / 100)
     }
 }
