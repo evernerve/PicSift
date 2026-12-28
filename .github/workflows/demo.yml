@@ -81,6 +81,8 @@ jobs:
       - name: Print the captures into the log
         if: always()
         run: bash tools/demo/pack.sh out/demo
+      - name: Fail when a step of the app did
+        run: grep -qx "all steps passed" out/demo/report.txt
 
   device-tests:
     if: ${{ !inputs.steps }}

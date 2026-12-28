@@ -560,12 +560,20 @@ def taste():
     home()
     open_month("May", 2025)
     time.sleep(3)
+    shot("likely-by-date")  # the usual order until someone asks for the other one
+    tap("^Likely to go first$", 2)
     shot("likely-first")
     find("^You usually bin these$")
-    print("likely first:", [n[0] for n in nodes()])
-    tap("^By date$", 2)
-    shot("likely-by-date")
-    tap("^Likely to go first$", 2)
+    # Five posters and five landscapes: every poster has to come before the first landscape.
+    x, y = find("^Keep$")
+    labelled = []
+    for _ in range(10):
+        labelled.append(any(n[0] == "You usually bin these" for n in nodes()))
+        sh(f"input tap {x} {y}")
+        time.sleep(1.5)
+    print("labelled as usually binned, in order:", labelled)
+    if labelled != [True] * 5 + [False] * 5:
+        raise RuntimeError(f"the likely ones should come first: {labelled}")
 
 
 def shrink():

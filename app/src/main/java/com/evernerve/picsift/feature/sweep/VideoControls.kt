@@ -168,8 +168,10 @@ private fun Timeline(
                         while (true) {
                             val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
                             change.consume()
-                            if (!change.pressed) break
+                            // Also where the finger lifts: after a quick drag that is further on
+                            // than the last movement.
                             seekTo(change.position.x)
+                            if (!change.pressed) break
                         }
                     } finally {
                         held = false
