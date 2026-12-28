@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -58,6 +59,8 @@ fun SimilarScreen(
     onTakeBack: (ShotGroup) -> Unit,
     onReview: (List<MediaItem>) -> Unit,
     onClose: () -> Unit,
+    /** Kept outside, so coming back from a group finds the list where it was. */
+    listState: LazyListState,
     insets: PaddingValues,
 ) {
     val open = groups.orEmpty().filter { !it.done }.map { it.group }
@@ -80,6 +83,7 @@ fun SimilarScreen(
             }
         }
         LazyColumn(
+            state = listState,
             modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(start = Spacing.md, end = Spacing.md, bottom = Spacing.lg),
             verticalArrangement = Arrangement.spacedBy(12.dp),

@@ -27,7 +27,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -184,6 +186,7 @@ private fun PicSiftRoot(dailyRequested: MutableState<Boolean>) {
     // grid used to jump to the top and leave you hunting for where you were. This composable stays
     // alive across every route change, so the position survives.
     val monthsGridState = rememberLazyGridState()
+    val similarListState = rememberLazyListState()
     var tilesHaveAnimated by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
@@ -270,7 +273,10 @@ private fun PicSiftRoot(dailyRequested: MutableState<Boolean>) {
             onOpenMonth = onOpenMonth,
             onOpenVideos = { route = VIDEOS_ROUTE },
             onOpenDaily = { route = DAILY_ROUTE },
-            onOpenSimilar = { route = SIMILAR_ROUTE },
+            onOpenSimilar = {
+                scope.launch { similarListState.scrollToItem(0) }
+                route = SIMILAR_ROUTE
+            },
             onOpenPiles = { route = PILES_ROUTE },
             onOpenSearch = { route = SEARCH_ROUTE },
             gridState = monthsGridState,
@@ -389,6 +395,7 @@ private fun PicSiftRoot(dailyRequested: MutableState<Boolean>) {
 
             shown == SIMILAR_ROUTE -> SimilarRoute(
                 container = container,
+                listState = similarListState,
                 insets = insets,
                 onSift = { groups ->
                     route = (if (groups.size == 1) GROUP_PREFIX else GROUPS_PREFIX) +
@@ -724,6 +731,7 @@ private fun SelectionRoute(
 @Composable
 private fun SimilarRoute(
     container: AppContainer,
+    listState: LazyListState,
     insets: PaddingValues,
     onSift: (List<ShotGroup>) -> Unit,
     onReview: (List<MediaItem>) -> Unit,
@@ -738,7 +746,7 @@ private fun SimilarRoute(
         onClose()
     }
     BackHandler(onBack = leave)
-    SimilarScreen(groups, progress, onSift, vm::keepAll, vm::takeBack, onReview, leave, insets)
+    SimilarScreen(groups, progress, onSift, vm::keepAll, vm::takeBack, onReview, leave, listState, insets)
 }
 
 @Composable
