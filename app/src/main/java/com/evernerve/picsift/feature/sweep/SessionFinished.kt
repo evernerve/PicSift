@@ -71,7 +71,8 @@ fun SessionFinished(
         Spacer(Modifier.height(Spacing.lg))
         if (condemned.isEmpty()) {
             Text(
-                "Everything stays.",
+                // What was thrown away and cleared is no longer in the list.
+                if (state.items.isEmpty()) "All cleared." else "Everything stays.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = PicSiftColors.OnSurfaceVariant,
             )
