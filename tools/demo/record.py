@@ -482,6 +482,66 @@ def refused():
         sh(f"chattr -i {locked}")
 
 
+def odd():
+    """Old photos in odd places and with odd names: does Android move each of them?"""
+    from PIL import Image
+    adb("root")
+    time.sleep(3)
+    adb("wait-for-device")
+    photos = sorted(GALLERY.glob("*.jpg"))
+    places = {
+        "plain": "DCIM/Camera/odd-plain.jpg",
+        "old WhatsApp folder": "WhatsApp/Media/WhatsApp Images/odd-whatsapp.jpg",
+        "new WhatsApp folder": "Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Images/odd-media.jpg",
+        "own folder": "Snapchat/odd-snapchat.jpg",
+        "top folder": "odd-top.jpg",
+        "documents": "Documents/odd-documents.jpg",
+        "music": "Music/odd-music.jpg",
+        "long name": "Pictures/odd-" + "x" * 238 + ".jpg",
+        "png inside": "Pictures/odd-png.jpg",
+        "jpeg inside": "Pictures/odd-jpeg.png",
+        "file gone": "Pictures/odd-gone.jpg",
+        "read only": "Pictures/odd-readonly.jpg",
+        "special": "Pictures/odd-(1) #100% ü 😀.jpg",
+    }
+    made = {}
+    for number, (what, path) in enumerate(places.items()):
+        local = OUT / "odd.bin"
+        picture = Image.open(photos[number * len(photos) // len(places)]).convert("RGB").resize((800, 600))
+        exif = Image.Exif()
+        exif[306] = f"2003:03:{number + 1:02} 12:00:00"
+        exif.get_ifd(0x8769)[36867] = exif[306]
+        picture.save(local, "PNG" if what == "png inside" else "JPEG", exif=exif)
+        sh(f"mkdir -p '/data/media/0/{path.rpartition('/')[0]}'")
+        adb("push", str(local), "/data/local/tmp/odd.bin")
+        sh(f"cp /data/local/tmp/odd.bin '/sdcard/{path}'; touch -d '2003-03-{number + 1:02} 12:00:00' '/sdcard/{path}'")
+        sh(f"content call --uri content://media --method scan_file --arg '/storage/emulated/0/{path}'", check=False)
+        row = sh("content query --uri content://media/external/file --projection _id:media_type:mime_type "
+                 f"--where \"_data='/storage/emulated/0/{path}'\"", check=False).strip()
+        print("ODD", what, row)
+        if m := re.search(r"_id=(\d+), media_type=[13]", row):
+            made[what] = int(m[1])
+    (OUT / "odd.bin").unlink()
+    sh("rm '/data/media/0/Pictures/odd-gone.jpg'; chmod 444 '/data/media/0/Pictures/odd-readonly.jpg'")
+    home()
+    open_month("March", 2003)
+    for _ in range(30):
+        if any(re.search(r"sifted\.$", n[0]) for n in nodes()):
+            break
+        tap("^Delete", 1.5)
+    tap(r"^Review \d+", 3)
+    shot("odd-review")
+    sh("logcat -c")
+    tap(r"^Move \d+ to trash", 3)
+    tap("(?i)^allow$", 6)
+    shot("odd-result")
+    print("ODD SCREEN", [n[0] for n in nodes()])
+    print(sh("logcat -d | grep -iE 'MediaProvider|PermissionActivity|trash' | tail -80", check=False))
+    left = library()
+    for what, number in made.items():
+        print("ODD", what, "STILL THERE" if number in left else "moved")
+
+
 def buttons():
     """The same decisions without a gesture: each button moves the card, undo brings it back."""
     home()
@@ -713,7 +773,7 @@ def shrink():
 
 for title, fn in [("setup", setup), ("onboarding", onboarding), ("sweep", sweep), ("scan", scan),
                   ("trim", trim), ("collage", collage), ("buttons", buttons), ("privacy", privacy), ("updates", updates),
-                  ("videos", videos), ("daily", daily), ("more", more), ("refused", refused), ("piles", piles), ("search", search),
+                  ("videos", videos), ("daily", daily), ("more", more), ("refused", refused), ("odd", odd), ("piles", piles), ("search", search),
                   ("similar", similar), ("shrink", shrink), ("taste", taste), ("photo dates untouched", untouched)]:
     if not sys.argv[4:] or title in ("setup", "onboarding", "scan", "photo dates untouched", *sys.argv[4:]):
         step(title, fn)
