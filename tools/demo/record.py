@@ -547,7 +547,7 @@ def search():
 
 
 def taste():
-    """Forty clear choices each way, then the app puts the likely ones first."""
+    """Forty clear choices each way, then the app puts the likely ones first. The deletions come from piles."""
     home()
     open_month("June", 2025)
     x, y = find("^Keep$")
@@ -562,6 +562,7 @@ def taste():
     time.sleep(3)
     shot("likely-first")
     find("^You usually bin these$")
+    print("likely first:", [n[0] for n in nodes()])
     tap("^By date$", 2)
     shot("likely-by-date")
     tap("^Likely to go first$", 2)

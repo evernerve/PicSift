@@ -12,7 +12,7 @@ on:
         default: '33'
       graphics:
         description: How the emulator draws, its -gpu option
-        default: swiftshader_indirect
+        default: swangle_indirect
 
 permissions:
   contents: read
@@ -66,7 +66,7 @@ jobs:
           cores: 4
           ram-size: 4096M
           heap-size: 576M
-          emulator-options: -no-window -gpu ${{ inputs.graphics }} -no-snapshot -noaudio -no-boot-anim
+          emulator-options: -no-window -gpu ${{ inputs.graphics || 'swangle_indirect' }} -no-snapshot -noaudio -no-boot-anim
           script: python3 tools/demo/record.py out/gallery out/demo app.apk ${{ matrix.steps }}
       - name: When the emulator died, say why
         if: failure()
