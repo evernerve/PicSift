@@ -1,0 +1,118 @@
+package com.evernerve.picsift.domain
+
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
+
+/**
+ * What the background scan found out about one photo or video. For a video it describes the
+ * thumbnail.
+ */
+class Traits(
+    /**
+     * What is in the picture, as a direction in 512 dimensions. Pictures of the same thing point the
+     * same way. A byte per dimension is as good as a float here, and a quarter of the size.
+     */
+    val meaning: ByteArray,
+    /** How crisp the crispest parts are, whatever the contrast. See [Sharpness]. */
+    val sharpness: Float,
+    /** The brightest one percent starts here, 0..255. */
+    val highlights: Int,
+    /** How many faces have both eyes closed. */
+    val closedEyes: Int,
+    /** How likely it is a receipt, ticket or other piece of paper, 0..1. */
+    val receipt: Float,
+    /** How likely it is a meme, 0..1. */
+    val meme: Float,
+)
+
+/** The arithmetic of picture directions. */
+object Meaning {
+
+    /** Scales [raw] to length one and packs it into bytes. */
+    fun pack(raw: FloatArray): ByteArray {
+        var length = 0f
+        raw.forEach { length += it * it }
+        val scale = SCALE / sqrt(length).coerceAtLeast(1e-6f)
+        return ByteArray(raw.size) { (raw[it] * scale).roundToInt().coerceIn(-127, 127).toByte() }
+    }
+
+    /** 1 for the same picture, around 0 for nothing in common. */
+    fun likeness(a: ByteArray, b: ByteArray): Float {
+        var dot = 0
+        var lengthA = 0
+        var lengthB = 0
+        for (i in a.indices) {
+            val x = a[i].toInt()
+            val y = b[i].toInt()
+            dot += x * y
+            lengthA += x * x
+            lengthB += y * y
+        }
+        return if (lengthA == 0 || lengthB == 0) 0f else (dot / sqrt(lengthA.toDouble() * lengthB)).toFloat()
+    }
+
+    private const val SCALE = 127f
+}
+
+/** Crispness and light, measured on a small grey copy of the photo. */
+object Sharpness {
+
+    /** Below this even the crispest part of a photo is soft. Set on 150 photos, blurred step by step. */
+    const val BLURRY = 0.45f
+
+    /** Below this the brightest parts of a photo are still black to the eye. */
+    const val DARK = 45
+
+    private const val TILES = 8
+    private const val COUNTED = 6
+
+    /**
+     * Compares the finest detail with the coarser edges it sits on, tile by tile, and keeps the best
+     * few tiles: a sharp face in front of a soft background is a sharp photo.
+     *
+     * Returns 1 for a picture without any edges, such as a clear sky. There is nothing in it that
+     * could be out of focus.
+     */
+    fun of(grey: IntArray, width: Int, height: Int): Float {
+        if (width < TILES * 3 || height < TILES * 3) return 1f
+        val ratios = FloatArray(TILES * TILES)
+        var strongest = 0f
+        for (row in 0 until TILES) for (column in 0 until TILES) {
+            var fine = 0L
+            var coarse = 0L
+            var count = 0
+            for (y in 1 + row * (height - 2) / TILES until 1 + (row + 1) * (height - 2) / TILES) {
+                for (x in 1 + column * (width - 2) / TILES until 1 + (column + 1) * (width - 2) / TILES) {
+                    val at = y * width + x
+                    val left = grey[at - 1]
+                    val right = grey[at + 1]
+                    val up = grey[at - width]
+                    val down = grey[at + width]
+                    fine += abs(4 * grey[at] - left - right - up - down)
+                    coarse += abs(right - left) + abs(down - up)
+                    count++
+                }
+            }
+            val edges = coarse.toFloat() / count
+            strongest = maxOf(strongest, edges)
+            // The constant keeps sensor noise in an empty tile from counting as detail.
+            ratios[row * TILES + column] = fine.toFloat() / count / (edges + 2f)
+        }
+        if (strongest < 4f) return 1f
+        ratios.sort()
+        return ratios.takeLast(COUNTED).average().toFloat()
+    }
+
+    /** The brightness that only one percent of the photo reaches. The moon or a lit window is enough. */
+    fun highlights(grey: IntArray): Int {
+        val histogram = IntArray(256)
+        grey.forEach { histogram[it]++ }
+        var above = 0
+        for (level in 255 downTo 1) {
+            above += histogram[level]
+            if (above * 100 >= grey.size) return level
+        }
+        return 0
+    }
+}

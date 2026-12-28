@@ -2,7 +2,6 @@ package com.evernerve.picsift.feature.videos
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -10,7 +9,6 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,17 +37,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import com.evernerve.picsift.core.designsystem.Corner
-import com.evernerve.picsift.core.designsystem.IconBadge
 import com.evernerve.picsift.core.designsystem.MainButton
 import com.evernerve.picsift.core.designsystem.Motion
 import com.evernerve.picsift.core.designsystem.PicSiftColors
@@ -57,12 +47,12 @@ import com.evernerve.picsift.core.designsystem.PicSiftIcons
 import com.evernerve.picsift.core.designsystem.RoundButton
 import com.evernerve.picsift.core.designsystem.Spacing
 import com.evernerve.picsift.core.designsystem.formatBytes
-import com.evernerve.picsift.core.designsystem.formatDuration
-import com.evernerve.picsift.core.designsystem.pressable
 import com.evernerve.picsift.core.designsystem.rememberHaptics
 import com.evernerve.picsift.core.designsystem.takenAt
-import com.evernerve.picsift.data.MediaScanner
+import com.evernerve.picsift.domain.ShrinkOption
 import com.evernerve.picsift.domain.model.MediaItem
+import com.evernerve.picsift.feature.piles.CommitBar
+import com.evernerve.picsift.feature.piles.MarkTile
 import com.evernerve.picsift.feature.sweep.VideoPreview
 import com.evernerve.picsift.feature.sweep.rememberSweepPlayer
 
@@ -79,11 +69,13 @@ fun VideosScreen(
     onKeep: (MediaItem) -> Unit,
     onTakeBack: (Long) -> Unit,
     onCommit: () -> Unit,
+    onShrink: (MediaItem, ShrinkOption) -> Unit,
     onClose: () -> Unit,
     insets: PaddingValues,
     modifier: Modifier = Modifier,
 ) {
     var watching by remember { mutableStateOf<MediaItem?>(null) }
+    var shrinking by remember { mutableStateOf<MediaItem?>(null) }
 
     Box(modifier.fillMaxSize().background(PicSiftColors.Surface)) {
         Column(
@@ -104,11 +96,12 @@ fun VideosScreen(
                 item(key = "headline", span = { GridItemSpan(maxLineSpan) }) { Headline(state) }
                 items(state.videos, key = { it.id }) { item ->
                     val marked = item.id in state.marked
-                    VideoTile(
+                    MarkTile(
                         item = item,
                         marked = marked,
                         onTap = { if (marked) onTakeBack(item.id) else onMark(item) },
                         onHold = { watching = item },
+                        onHoldLabel = "Watch it",
                     )
                 }
             }
@@ -117,7 +110,7 @@ fun VideosScreen(
                 enter = expandVertically(Motion.quick()) + fadeIn(Motion.quick()),
                 exit = shrinkVertically(Motion.quick()) + fadeOut(Motion.quick()),
             ) {
-                CommitBar(state, onCommit)
+                CommitBar(state.toDelete, state.committing, onCommit)
             }
         }
 
@@ -145,10 +138,26 @@ fun VideosScreen(
                         watching = previous
                         onTakeBack(previous.id)
                     },
+                    onShrink = { shrinking = item }.takeIf {
+                        item.id !in state.shrinking && state.shrinkOptions(item).isNotEmpty()
+                    },
                     onClose = { watching = null },
                     insets = insets,
                 )
             }
+        }
+        shrinking?.let { item ->
+            ShrinkScreen(
+                item = item,
+                options = state.shrinkOptions(item),
+                onShrink = { option ->
+                    shrinking = null
+                    watching = null
+                    onShrink(item, option)
+                },
+                onClose = { shrinking = null },
+                insets = insets,
+            )
         }
     }
 }
@@ -171,6 +180,9 @@ private fun Headline(state: VideosUiState) {
         Text(
             text = when {
                 state.error != null -> state.error
+                state.shrinking.isNotEmpty() ->
+                    if (state.shrinking.size == 1) "Making a smaller copy. You can leave, it carries on."
+                    else "Making ${state.shrinking.size} smaller copies. You can leave, it carries on."
                 result != null && result.trashed > 0 ->
                     "${result.trashed} moved to trash. Android keeps them for 30 days."
                 state.loading -> ""
@@ -178,108 +190,6 @@ private fun Headline(state: VideosUiState) {
                 else -> "Largest first. Tap what can go, hold one to watch it."
             },
             style = MaterialTheme.typography.bodyMedium,
-            color = PicSiftColors.OnSurfaceVariant,
-        )
-    }
-}
-
-@Composable
-private fun VideoTile(item: MediaItem, marked: Boolean, onTap: () -> Unit, onHold: () -> Unit) {
-    val haptics = rememberHaptics()
-    val mark by animateFloatAsState(if (marked) 1f else 0f, Motion.quick(), label = "mark")
-    val shape = RoundedCornerShape(Corner.small)
-    Box(
-        Modifier
-            .aspectRatio(1f)
-            .semantics { selected = marked }
-            .pressable(
-                onClick = {
-                    haptics.tick()
-                    onTap()
-                },
-                onClickLabel = if (marked) "Do not delete" else "Mark to delete",
-                onLongClick = onHold,
-                onLongClickLabel = "Watch it",
-            )
-            .clip(shape)
-            .background(PicSiftColors.SurfaceContainer)
-            .border(3.dp, PicSiftColors.Delete.copy(alpha = mark.coerceIn(0f, 1f)), shape),
-    ) {
-        AsyncImage(
-            model = MediaScanner.uriFor(item).toString(),
-            contentDescription = "Video",
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 1f - 0.5f * mark },
-        )
-        Row(
-            Modifier
-                .align(Alignment.BottomStart)
-                .fillMaxWidth()
-                .background(
-                    Brush.verticalGradient(listOf(Color.Transparent, PicSiftColors.Surface.copy(alpha = 0.8f)))
-                )
-                .padding(start = 14.dp, end = 14.dp, top = Spacing.xl, bottom = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                formatBytes(item.sizeBytes),
-                style = MaterialTheme.typography.titleMedium,
-                color = PicSiftColors.Paper,
-                maxLines = 1,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                formatDuration(item.durationMs),
-                style = MaterialTheme.typography.labelLarge,
-                color = PicSiftColors.Paper,
-                maxLines = 1,
-            )
-        }
-        if (mark > 0f) {
-            IconBadge(
-                PicSiftIcons.Trash,
-                PicSiftColors.Delete,
-                description = "To delete",
-                size = 34.dp,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(12.dp)
-                    .graphicsLayer {
-                        scaleX = mark
-                        scaleY = mark
-                    },
-            )
-        }
-    }
-}
-
-@Composable
-private fun CommitBar(state: VideosUiState, onCommit: () -> Unit) {
-    val haptics = rememberHaptics()
-    val going = state.toDelete
-    Column(
-        Modifier.padding(horizontal = Spacing.md, vertical = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        MainButton(
-            label = if (state.committing) {
-                "Moving to trash"
-            } else {
-                "Move ${going.size} to trash  ·  ${formatBytes(going.sumOf { it.sizeBytes })}"
-            },
-            onClick = {
-                haptics.confirm()
-                onCommit()
-            },
-            icon = PicSiftIcons.Trash,
-            enabled = !state.committing,
-            color = PicSiftColors.Delete,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Spacer(Modifier.height(12.dp))
-        Text(
-            text = "Android asks once more, then keeps them for 30 days.",
-            style = MaterialTheme.typography.labelMedium,
             color = PicSiftColors.OnSurfaceVariant,
         )
     }
@@ -294,6 +204,8 @@ private fun Watching(
     onKeep: () -> Unit,
     onDelete: () -> Unit,
     onTakeBack: (MediaItem) -> Unit,
+    /** Null when a copy would not be much smaller. */
+    onShrink: (() -> Unit)?,
     onClose: () -> Unit,
     insets: PaddingValues,
 ) {
@@ -368,6 +280,9 @@ private fun Watching(
                 color = PicSiftColors.Delete,
                 modifier = Modifier.weight(1f),
             )
+            if (onShrink != null) {
+                RoundButton(PicSiftIcons.Shrink, "Keep a smaller copy", onShrink, size = 56.dp, tint = PicSiftColors.Trim)
+            }
             MainButton(
                 label = "Keep",
                 onClick = {

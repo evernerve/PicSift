@@ -23,16 +23,22 @@ import com.evernerve.picsift.core.designsystem.formatBytes
 import com.evernerve.picsift.domain.SweepState
 import com.evernerve.picsift.domain.model.Decision
 
-/** The end of today's handful. It says so clearly: being done is the point of it. */
+/**
+ * The end of a session that is not a whole month: today's handful, similar shots or a search. It
+ * says so clearly: being done is the point of it.
+ */
 @Composable
-fun DailyFinished(
+fun SessionFinished(
+    headline: String,
+    closeLabel: String,
     state: SweepState,
-    streak: Int,
-    /** Null once the reminder is on. */
-    onRemindMe: (() -> Unit)?,
     onReview: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Days in a row, for today's handful. */
+    streak: Int = 0,
+    /** Null when there is no reminder to offer. */
+    onRemindMe: (() -> Unit)? = null,
 ) {
     val condemned = state.markedForDeletion
     val kept = state.items.filter { state.decisionFor(it.id) == Decision.KEEP }
@@ -44,7 +50,7 @@ fun DailyFinished(
         Fan(photos = kept.ifEmpty { state.items }.take(3), modifier = Modifier.weight(1f).fillMaxWidth())
 
         Text(
-            text = "Done for today.",
+            text = headline,
             style = MaterialTheme.typography.displayLarge,
             color = PicSiftColors.Paper,
             textAlign = TextAlign.Center,
@@ -77,12 +83,12 @@ fun DailyFinished(
         if (condemned.isNotEmpty()) {
             MainButton("Review and delete", onReview, wide)
         } else {
-            MainButton("See you tomorrow", onClose, wide)
+            MainButton(closeLabel, onClose, wide)
         }
         Spacer(Modifier.height(Spacing.xs))
         when {
             onRemindMe != null -> QuietButton("Remind me every day", onRemindMe, color = PicSiftColors.Paper)
-            condemned.isNotEmpty() -> QuietButton("See you tomorrow", onClose)
+            condemned.isNotEmpty() -> QuietButton(closeLabel, onClose)
         }
         Spacer(Modifier.height(Spacing.sm))
     }

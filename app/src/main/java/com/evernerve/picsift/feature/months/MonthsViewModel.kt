@@ -9,6 +9,7 @@ import com.evernerve.picsift.data.repository.DailyRepository
 import com.evernerve.picsift.data.repository.DailyState
 import com.evernerve.picsift.data.repository.DecisionRepository
 import com.evernerve.picsift.data.repository.Gallery
+import com.evernerve.picsift.data.repository.InsightsRepository
 import com.evernerve.picsift.data.repository.MediaRepository
 import com.evernerve.picsift.domain.MonthProgress
 import com.evernerve.picsift.domain.model.Decision
@@ -19,6 +20,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -26,12 +29,14 @@ class MonthsViewModel(
     private val media: MediaRepository,
     decisions: DecisionRepository,
     private val daily: DailyRepository,
+    private val insights: InsightsRepository,
     private val session: SessionSettings,
 ) : ViewModel() {
 
     private val gallery = MutableStateFlow(Gallery.Empty)
     private val loading = MutableStateFlow(true)
     private val error = MutableStateFlow<String?>(null)
+    private val insightCards = MutableStateFlow<InsightCards?>(null)
     private val showCompleted = MutableStateFlow(true)
 
     /**
@@ -49,8 +54,8 @@ class MonthsViewModel(
             decisions.decisionsByMonth(),
             combine(loading, error, showCompleted) { l, e, s -> Triple(l, e, s) },
             combine(session.filter, session.sort, session.privacy) { f, s, p -> Triple(f, s, p) },
-            daily.state,
-        ) { gallery, ledger, flags, prefs, daily ->
+            combine(daily.state, insightCards) { d, i -> d to i },
+        ) { gallery, ledger, flags, prefs, (daily, insightCards) ->
             val (loading, error, showCompleted) = flags
             val (filter, sort, privacy) = prefs
             MonthsUiState(
@@ -67,12 +72,37 @@ class MonthsViewModel(
                 videos = gallery.videosCard(ledger),
                 // It goes through photos and videos alike, so it only belongs to the full view.
                 daily = if (filter == MediaFilter.ALL) gallery.dailyCard(daily) else null,
+                insights = insightCards.takeIf { filter == MediaFilter.ALL },
             )
         }.stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = MonthsUiState(),
         )
+
+    init {
+        viewModelScope.launch {
+            // Counting everything again for each photo would cost more than the scan itself.
+            insights.progress.map { it.done / 250 to it.running }.distinctUntilChanged().collect {
+                if (gallery.value.totalItems > 0) countInsights()
+            }
+        }
+    }
+
+    private suspend fun countInsights() {
+        val groups = insights.similarShots(media.gallery().items)
+        val piles = insights.piles().values.flatten()
+        insightCards.value = InsightCards(
+            groups = groups.size,
+            groupBytes = groups.sumOf { group -> group.bin.sumOf { it.sizeBytes } },
+            groupCover = groups.firstOrNull()?.best,
+            groupIds = groups.flatMap { group -> group.photos.map { it.id } },
+            pileItems = piles.size,
+            pileBytes = piles.sumOf { it.sizeBytes },
+            pileCover = piles.firstOrNull(),
+            progress = insights.progress.value,
+        )
+    }
 
     fun load(forceRefresh: Boolean = false) {
         viewModelScope.launch {
@@ -81,6 +111,7 @@ class MonthsViewModel(
             try {
                 gallery.value = media.gallery(forceRefresh = forceRefresh)
                 daily.refresh()
+                countInsights()
             } catch (e: Exception) {
                 error.value = "${e::class.java.simpleName}: ${e.message}"
             } finally {
@@ -154,6 +185,6 @@ class MonthsViewModel(
     class Factory(private val container: AppContainer) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
-            MonthsViewModel(container.media, container.decisions, container.daily, container.session) as T
+            MonthsViewModel(container.media, container.decisions, container.daily, container.insights, container.session) as T
     }
 }

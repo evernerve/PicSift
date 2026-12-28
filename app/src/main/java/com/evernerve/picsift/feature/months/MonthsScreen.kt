@@ -88,6 +88,9 @@ fun MonthsScreen(
     onOpenMonth: (MonthCard) -> Unit,
     onOpenVideos: () -> Unit,
     onOpenDaily: () -> Unit,
+    onOpenSimilar: () -> Unit,
+    onOpenPiles: () -> Unit,
+    onOpenSearch: () -> Unit,
     /**
      * Hoisted so the scroll position survives opening a month.
      *
@@ -142,7 +145,7 @@ fun MonthsScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             wide("header") {
-                Header(state, onOpenOptions, onSetFilter, onTogglePrivacy)
+                Header(state, onOpenSearch, onOpenOptions, onSetFilter, onTogglePrivacy)
             }
 
             when {
@@ -175,6 +178,13 @@ fun MonthsScreen(
                         }
                     } else {
                         wide("done") { AllDone(state) }
+                    }
+                    state.insights?.let { insights ->
+                        wide("insights") {
+                            Arriving(index = 1, animate = animateEntry) {
+                                Insights(insights, state.privacy, onOpenSimilar, onOpenPiles)
+                            }
+                        }
                     }
                     if (state.daily != null || state.videos != null) {
                         wide("shortcuts") {
@@ -227,6 +237,7 @@ private fun LazyGridScope.tiles(
 @Composable
 private fun Header(
     state: MonthsUiState,
+    onOpenSearch: () -> Unit,
     onOpenOptions: () -> Unit,
     onSetFilter: (MediaFilter) -> Unit,
     onTogglePrivacy: () -> Unit,
@@ -251,6 +262,7 @@ private fun Header(
                     color = PicSiftColors.OnSurfaceVariant,
                 )
             }
+            RoundButton(PicSiftIcons.Search, "Search", onOpenSearch)
             PrivacyButton(state.privacy, onTogglePrivacy)
             RoundButton(PicSiftIcons.Tune, "View options", onOpenOptions)
         }
@@ -322,6 +334,48 @@ private fun NextUpCard(card: MonthCard, privacy: Boolean, onClick: () -> Unit) {
                 ProgressTrack(card.progress)
             }
         }
+    }
+}
+
+/** What the app has found by itself: shots of the same thing, and the easy wins. */
+@Composable
+private fun Insights(
+    insights: InsightCards,
+    privacy: Boolean,
+    onOpenSimilar: () -> Unit,
+    onOpenPiles: () -> Unit,
+) {
+    val progress = insights.progress
+    val looking = if (progress.running) "Looking, ${progress.done * 100 / progress.total}%" else null
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Shortcut(
+            icon = PicSiftIcons.Images,
+            iconColor = PicSiftColors.Paper,
+            title = "Similar shots",
+            line = when {
+                insights.groups > 0 ->
+                    "${insights.groups} ${if (insights.groups == 1) "group" else "groups"}  ·  ${formatBytes(insights.groupBytes)}"
+                else -> looking ?: "None left"
+            },
+            cover = insights.groupCover,
+            privacy = privacy,
+            onClick = { if (insights.groups > 0) onOpenSimilar() },
+            modifier = Modifier.weight(1f),
+        )
+        Shortcut(
+            icon = PicSiftIcons.Collage,
+            iconColor = PicSiftColors.Paper,
+            title = "Quick piles",
+            line = if (insights.pileItems > 0) {
+                "${insights.pileItems}  ·  ${formatBytes(insights.pileBytes)}"
+            } else {
+                looking ?: "All clear"
+            },
+            cover = insights.pileCover,
+            privacy = privacy,
+            onClick = onOpenPiles,
+            modifier = Modifier.weight(1f),
+        )
     }
 }
 

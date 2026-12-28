@@ -6,6 +6,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
@@ -46,14 +47,17 @@ import com.evernerve.picsift.core.designsystem.PicSiftIcons
 import com.evernerve.picsift.core.designsystem.PrivacyButton
 import com.evernerve.picsift.core.designsystem.ProgressTrack
 import com.evernerve.picsift.core.designsystem.RoundButton
+import com.evernerve.picsift.core.designsystem.SegmentedControl
 import com.evernerve.picsift.core.designsystem.Spacing
 import com.evernerve.picsift.core.designsystem.formatBytes
 import com.evernerve.picsift.core.designsystem.formatDuration
 import com.evernerve.picsift.core.designsystem.monthAndYear
 import com.evernerve.picsift.core.designsystem.resolutionLabel
 import com.evernerve.picsift.core.designsystem.takenAt
+import com.evernerve.picsift.domain.ShotGroup
 import com.evernerve.picsift.domain.SweepPhase
 import com.evernerve.picsift.domain.SweepState
+import com.evernerve.picsift.domain.Taste
 import com.evernerve.picsift.domain.model.Decision
 import com.evernerve.picsift.domain.model.MediaItem
 import com.evernerve.picsift.domain.model.MediaType
@@ -88,6 +92,12 @@ fun SweepScreen(
     modifier: Modifier = Modifier,
     /** What to show at the end instead of the month's own summary. */
     finished: (@Composable (Modifier) -> Unit)? = null,
+    /** Named instead of the month, for photos from all over the gallery. */
+    title: String? = null,
+    onDecideGroup: (photos: List<MediaItem>, keep: Set<Long>) -> Unit,
+    onSkipGroup: (List<MediaItem>) -> Unit,
+    likelyFirst: Boolean,
+    onSetLikelyFirst: (Boolean) -> Unit,
 ) {
     var intent by remember { mutableStateOf(SwipeIntent()) }
     var command by remember { mutableStateOf<SwipeCommand?>(null) }
@@ -95,7 +105,10 @@ fun SweepScreen(
     var zooming by remember { mutableStateOf(false) }
     // The decisions as they were before an undo, so the photo can come back from the side it left.
     var beforeUndo by remember { mutableStateOf<Map<Long, Decision>>(emptyMap()) }
-    val current = state.current
+    // The group as it was when it was opened, so nothing moves under the finger.
+    var choosing by remember { mutableStateOf<ShotGroup?>(null) }
+    val current = state.card
+    val group = state.group
     val player = rememberSweepPlayer()
 
     // Release the decoder as soon as the top card is not a video: some devices allow only a handful
@@ -142,10 +155,33 @@ fun SweepScreen(
 
         Column(Modifier.fillMaxSize().padding(top = insets.calculateTopPadding())) {
             AnimatedVisibility(!trimming, enter = fadeIn(Motion.quick()), exit = fadeOut(Motion.exit())) {
-                TopBar(month, state, privacy, onTogglePrivacy, undo, onClose, fading)
+                Column(fading) {
+                    TopBar(
+                        title = title ?: month.monthAndYear(),
+                        state = state,
+                        privacy = privacy,
+                        onTogglePrivacy = onTogglePrivacy,
+                        onUndo = undo,
+                        // A month is reviewed when it is done. Here there may be hundreds to go, so
+                        // the way to the trash is open from the first one marked.
+                        onReview = onReview.takeIf { title != null && state.markedForDeletion.isNotEmpty() },
+                        onClose = onClose,
+                    )
+                    if (state.chances != null && current != null) {
+                        SegmentedControl(
+                            options = listOf("Likely to go first", "By date"),
+                            selectedIndex = if (likelyFirst) 0 else 1,
+                            onSelect = { onSetLikelyFirst(it == 0) },
+                            modifier = Modifier.padding(horizontal = Spacing.md),
+                        )
+                    }
+                }
             }
 
             when {
+                // Not read yet. It takes a moment, so there is nothing to say about it.
+                state === SweepState.Empty -> Unit
+
                 state.totalCount == 0 -> Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
                     Text(
                         "This month is empty.",
@@ -184,9 +220,22 @@ fun SweepScreen(
                                 intent = SwipeIntent()
                                 command = null
                                 beforeUndo = emptyMap()
-                                onDecide(current, decision)
+                                when {
+                                    group == null -> onDecide(current, decision)
+                                    decision == Decision.SKIP -> onSkipGroup(group.photos)
+                                    decision == Decision.KEEP ->
+                                        onDecideGroup(group.photos, group.keep.map { it.id }.toSet())
+                                    // Not even a swipe on the whole group throws a favourite away.
+                                    else -> onDecideGroup(
+                                        group.photos,
+                                        group.photos.filter { it.isFavorite }.map { it.id }.toSet(),
+                                    )
+                                }
                             },
                             onZoomChange = { zooming = it },
+                            group = group,
+                            onOpenGroup = { choosing = group },
+                            usuallyBinned = likelyFirst && (state.chances?.get(current.id) ?: 0f) >= Taste.USUALLY,
                             modifier = Modifier
                                 .fillMaxSize()
                                 .padding(horizontal = Spacing.md, vertical = Spacing.md),
@@ -198,6 +247,8 @@ fun SweepScreen(
                         Controls(
                             state = state,
                             current = current,
+                            group = group,
+                            onChoose = { choosing = group },
                             privacy = privacy,
                             intent = intent,
                             collage = collage,
@@ -242,20 +293,41 @@ fun SweepScreen(
                 }
             }
         }
+
+        var shownGroup by remember { mutableStateOf(choosing) }
+        if (choosing != null) shownGroup = choosing
+        AnimatedVisibility(
+            visible = choosing != null,
+            enter = fadeIn(Motion.quick()) + scaleIn(Motion.quick(), initialScale = 0.94f),
+            exit = fadeOut(Motion.exit()),
+        ) {
+            shownGroup?.let {
+                ChooseShots(
+                    group = it,
+                    onDone = { keep ->
+                        choosing = null
+                        beforeUndo = emptyMap()
+                        onDecideGroup(it.photos, keep)
+                    },
+                    onClose = { choosing = null },
+                    insets = insets,
+                )
+            }
+        }
     }
 }
 
 @Composable
 private fun TopBar(
-    month: YearMonth?,
+    title: String,
     state: SweepState,
     privacy: Boolean,
     onTogglePrivacy: () -> Unit,
     onUndo: () -> Unit,
+    onReview: (() -> Unit)?,
     onClose: () -> Unit,
-    modifier: Modifier,
 ) {
-    Column(modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm)) {
+    Column(Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm)) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
             verticalAlignment = Alignment.CenterVertically,
@@ -269,7 +341,7 @@ private fun TopBar(
             } else {
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        text = month.monthAndYear(),
+                        text = title,
                         style = MaterialTheme.typography.titleMedium,
                         color = PicSiftColors.Paper,
                         maxLines = 1,
@@ -295,6 +367,9 @@ private fun TopBar(
                         maxLines = 1,
                     )
                 }
+                if (onReview != null) {
+                    RoundButton(PicSiftIcons.Trash, "Review what is marked", onReview, tint = PicSiftColors.Delete)
+                }
                 PrivacyButton(privacy, onTogglePrivacy)
             }
         }
@@ -310,6 +385,8 @@ private fun TopBar(
 private fun ColumnScope.Controls(
     state: SweepState,
     current: MediaItem,
+    group: ShotGroup?,
+    onChoose: () -> Unit,
     privacy: Boolean,
     intent: SwipeIntent,
     collage: List<MediaItem>,
@@ -327,7 +404,11 @@ private fun ColumnScope.Controls(
             // Privacy mode hides the text a shoulder-surfer could actually read and remember. The
             // photo itself is unreadable at 8% brightness; a date is not. The line stays, empty, so
             // the photo does not change size.
-            text = if (privacy) "" else current.details(),
+            text = when {
+                group != null -> "Up to decide later. Tap to choose yourself."
+                privacy -> ""
+                else -> current.details()
+            },
             style = MaterialTheme.typography.labelMedium,
             color = PicSiftColors.OnSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -344,9 +425,12 @@ private fun ColumnScope.Controls(
             onUndo = onUndo,
             onTrim = onTrim,
             onCollage = onToggleCollage,
+            onChoose = onChoose.takeIf { group != null },
         )
         Spacer(Modifier.height(20.dp))
-        if (collage.isEmpty()) {
+        if (group != null) {
+            GroupStrip(group, onChoose)
+        } else if (collage.isEmpty()) {
             Filmstrip(state, current, onFocus)
         } else {
             CollageTray(collage, onBuildCollage, onClearCollage)

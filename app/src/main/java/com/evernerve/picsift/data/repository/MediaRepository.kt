@@ -27,6 +27,13 @@ data class Gallery(
     val totalBytes: Long,
     val scanMillis: Long,
 ) {
+    val items: List<MediaItem> by lazy { monthsInOrder.values.flatten() }
+
+    /** The month of every item. */
+    val monthOf: Map<Long, YearMonth?> by lazy {
+        monthsInOrder.flatMap { (month, items) -> items.map { it.id to month } }.toMap()
+    }
+
     fun itemsFor(month: YearMonth?): List<MediaItem> = monthsInOrder[month].orEmpty()
 
     /**

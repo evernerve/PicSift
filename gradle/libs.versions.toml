@@ -26,9 +26,15 @@ room = "2.8.4"
 coil = "3.3.0"
 media3 = "1.9.2"
 work = "2.11.1"
+# Runs the picture models on the phone. Not ML Kit or MediaPipe Tasks: both bring in a library that
+# adds the INTERNET permission. The 1.4 line is the plain Java interpreter, which is all we use; 2.x is
+# larger and needs a newer Kotlin.
+litert = "1.4.2"
 
 # Test
 junit = "4.13.2"
+androidxTestRunner = "1.7.0"
+androidxTestJunit = "1.3.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -75,7 +81,11 @@ androidx-media3-effect = { group = "androidx.media3", name = "media3-effect", ve
 # what WorkManager is for.
 androidx-work-runtime = { group = "androidx.work", name = "work-runtime-ktx", version.ref = "work" }
 
+litert = { group = "com.google.ai.edge.litert", name = "litert", version.ref = "litert" }
+
 junit = { group = "junit", name = "junit", version.ref = "junit" }
+androidx-test-runner = { group = "androidx.test", name = "runner", version.ref = "androidxTestRunner" }
+androidx-test-junit = { group = "androidx.test.ext", name = "junit", version.ref = "androidxTestJunit" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

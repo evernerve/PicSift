@@ -39,6 +39,11 @@ class AppPrefs(context: Context) {
         get() = prefs.getInt(KEY_REMINDER_HOUR, -1).takeIf { it >= 0 }
         set(value) = prefs.edit().putInt(KEY_REMINDER_HOUR, value ?: -1).apply()
 
+    /** Whether a month starts with the photos that are likely to go. */
+    var likelyFirst: Boolean
+        get() = prefs.getBoolean(KEY_LIKELY_FIRST, false)
+        set(value) = prefs.edit().putBoolean(KEY_LIKELY_FIRST, value).apply()
+
     var dailyStreak: Int
         get() = prefs.getInt(KEY_DAILY_STREAK, 0)
         set(value) = prefs.edit().putInt(KEY_DAILY_STREAK, value).apply()
@@ -67,6 +72,7 @@ class AppPrefs(context: Context) {
         const val KEY_ONBOARDED = "has_onboarded"
         const val KEY_ASKED = "has_requested_media_access"
         const val KEY_REMINDER_HOUR = "reminder_hour"
+        const val KEY_LIKELY_FIRST = "likely_first"
         const val KEY_DAILY_STREAK = "daily_streak"
         const val KEY_DAILY_DONE = "daily_last_done"
         const val KEY_DAILY_DAY = "daily_day"

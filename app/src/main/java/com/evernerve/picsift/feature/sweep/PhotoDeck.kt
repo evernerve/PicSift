@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -41,8 +42,11 @@ import com.evernerve.picsift.core.designsystem.Motion
 import com.evernerve.picsift.core.designsystem.PicSiftColors
 import com.evernerve.picsift.core.designsystem.PicSiftIcons
 import com.evernerve.picsift.core.designsystem.Spacing
+import com.evernerve.picsift.core.designsystem.formatBytes
+import com.evernerve.picsift.core.designsystem.pressable
 import com.evernerve.picsift.core.designsystem.takenAt
 import com.evernerve.picsift.data.MediaScanner
+import com.evernerve.picsift.domain.ShotGroup
 import com.evernerve.picsift.domain.model.Decision
 import com.evernerve.picsift.domain.model.MediaItem
 import com.evernerve.picsift.domain.model.MediaType
@@ -68,6 +72,11 @@ fun PhotoDeck(
     onDecided: (Decision) -> Unit,
     onZoomChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    /** The similar shots [current] stands for, or null when it is alone. */
+    group: ShotGroup? = null,
+    onOpenGroup: () -> Unit = {},
+    /** Whether this is the kind of photo that usually goes. */
+    usuallyBinned: Boolean = false,
 ) {
     // How far the next photo has come forward. It starts there after an undo, so the photo that was
     // on top is still visible while the old one slides back over it.
@@ -108,7 +117,23 @@ fun PhotoDeck(
             modifier = Modifier.fillMaxSize(),
         ) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Photo(current, player, videoControls = swipeEnabled) { Stamp(intent) }
+                Photo(
+                    item = current,
+                    player = player,
+                    videoControls = swipeEnabled,
+                    behind = group?.photos?.drop(1)?.take(2).orEmpty(),
+                ) {
+                    if (group != null) GroupLabel(group, onOpenGroup)
+                    if (group == null && usuallyBinned) {
+                        Tag(
+                            PicSiftIcons.Sparkles,
+                            "You usually bin these",
+                            PicSiftColors.Paper,
+                            PicSiftColors.Ink.copy(alpha = 0.72f),
+                        )
+                    }
+                    Stamp(intent)
+                }
             }
         }
     }
@@ -120,11 +145,32 @@ private fun Photo(
     item: MediaItem,
     player: ExoPlayer?,
     videoControls: Boolean = false,
+    /** More of the same, peeking out over the top. */
+    behind: List<MediaItem> = emptyList(),
     overlay: @Composable BoxScope.() -> Unit = {},
 ) {
     // MediaStore's dimensions are only the opening guess: they are missing for some files and wrong
     // for others. The decoded picture has the last word.
     var aspect by remember(item.id) { mutableStateOf(item.aspectRatio) }
+    behind.asReversed().forEachIndexed { index, other ->
+        val depth = behind.size - index
+        AsyncImage(
+            model = MediaScanner.uriFor(other).toString(),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .then(aspect?.let { Modifier.aspectRatio(it) } ?: Modifier.fillMaxSize())
+                .graphicsLayer {
+                    scaleX = 1f - 0.07f * depth
+                    scaleY = scaleX
+                    // The top edge has to come out above the photo in front, whatever its height.
+                    translationY = -(size.height * (1f - scaleY) / 2f + 9.dp.toPx() * depth)
+                    alpha = 1f - 0.3f * depth
+                }
+                .clip(RoundedCornerShape(Corner.card))
+                .background(PicSiftColors.SurfaceContainer),
+        )
+    }
     Box(
         Modifier
             .then(aspect?.let { Modifier.aspectRatio(it) } ?: Modifier.fillMaxSize())
@@ -155,6 +201,58 @@ private fun Photo(
             )
         }
         overlay()
+    }
+}
+
+/** Says what a swipe to the right does with the whole group. A tap opens it. */
+@Composable
+private fun BoxScope.GroupLabel(group: ShotGroup, onOpen: () -> Unit) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .pressable(onClick = onOpen, pressedScale = 1f, onClickLabel = "Choose yourself")
+            .background(
+                Brush.verticalGradient(
+                    0.6f to Color.Transparent,
+                    1f to PicSiftColors.Surface.copy(alpha = 0.82f),
+                )
+            ),
+    )
+    Tag(PicSiftIcons.Images, "Best of ${group.photos.size}", PicSiftColors.Ink, PicSiftColors.Paper)
+    Column(Modifier.align(Alignment.BottomStart).padding(20.dp)) {
+        Text(
+            text = if (group.keep.size == 1) {
+                "Keep this, bin ${group.bin.size}"
+            } else {
+                "Keep ${group.keep.size}, bin ${group.bin.size}"
+            },
+            style = MaterialTheme.typography.displaySmall,
+            color = PicSiftColors.Paper,
+        )
+        Text(
+            text = "${group.reason}  ·  frees ${formatBytes(group.bin.sumOf { it.sizeBytes })}",
+            style = MaterialTheme.typography.labelLarge,
+            color = PicSiftColors.Paper.copy(alpha = 0.85f),
+        )
+    }
+}
+
+/** A few words in the top corner of the photo. */
+@Composable
+private fun BoxScope.Tag(icon: ImageVector, text: String, content: Color, background: Color) {
+    Row(
+        Modifier
+            .align(Alignment.TopStart)
+            .padding(14.dp)
+            .height(34.dp)
+            .clip(CircleShape)
+            .background(background)
+            .padding(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, tint = content, modifier = Modifier.size(16.dp))
+        Text(text, style = MaterialTheme.typography.labelLarge, color = content, maxLines = 1)
     }
 }
 

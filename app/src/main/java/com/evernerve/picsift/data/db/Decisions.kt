@@ -46,8 +46,16 @@ interface DecisionDao {
     @Upsert
     suspend fun upsert(decision: DecisionEntity)
 
+    /** All or none, so half a group can never be decided. */
+    @Upsert
+    suspend fun upsertAll(decisions: List<DecisionEntity>)
+
     @Query("DELETE FROM decisions WHERE mediaId = :mediaId")
     suspend fun delete(mediaId: Long)
+
+    /** What was decided together, by one swipe on a group, comes back together. */
+    @Query("SELECT mediaId FROM decisions WHERE decidedAtMs = :decidedAtMs AND committed = 0")
+    suspend fun uncommittedAt(decidedAtMs: Long): List<Long>
 
     /**
      * Wipes every decision for one month so it can be swept from scratch.
@@ -90,6 +98,10 @@ interface DecisionDao {
     )
     suspend fun mostRecentUncommittedOf(mediaIds: List<Long>): DecisionEntity?
 
+    /** The latest decisions, for learning from them. */
+    @Query("SELECT * FROM decisions ORDER BY decidedAtMs DESC LIMIT :limit")
+    suspend fun latest(limit: Int): List<DecisionEntity>
+
     /** The whole ledger, for the month grid. A few thousand narrow rows at most. */
     @Query("SELECT * FROM decisions")
     fun allFlow(): Flow<List<DecisionEntity>>
@@ -115,12 +127,13 @@ interface DecisionDao {
 }
 
 @Database(
-    entities = [DecisionEntity::class],
-    version = 2,
+    entities = [DecisionEntity::class, TraitsEntity::class, FingerprintEntity::class],
+    version = 3,
     exportSchema = false,
 )
 abstract class PicSiftDatabase : RoomDatabase() {
     abstract fun decisionDao(): DecisionDao
+    abstract fun traitsDao(): TraitsDao
 
     companion object {
         const val NAME = "picsift.db"
@@ -140,6 +153,24 @@ abstract class PicSiftDatabase : RoomDatabase() {
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE decisions ADD COLUMN editTag TEXT")
+            }
+        }
+
+        /** Adds the two tables of the background scan. The decisions are not touched. */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `traits` (`mediaId` INTEGER NOT NULL, " +
+                        "`sizeBytes` INTEGER NOT NULL, `modifiedSec` INTEGER NOT NULL, `meaning` BLOB, " +
+                        "`sharpness` REAL NOT NULL, `highlights` INTEGER NOT NULL, " +
+                        "`closedEyes` INTEGER NOT NULL, `receipt` REAL NOT NULL, `meme` REAL NOT NULL, " +
+                        "PRIMARY KEY(`mediaId`))"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `fingerprints` (`mediaId` INTEGER NOT NULL, " +
+                        "`sizeBytes` INTEGER NOT NULL, `modifiedSec` INTEGER NOT NULL, `hash` TEXT NOT NULL, " +
+                        "PRIMARY KEY(`mediaId`))"
+                )
             }
         }
     }

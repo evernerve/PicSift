@@ -32,20 +32,37 @@ class DecisionRepository(private val dao: DecisionDao) {
         }
 
     /**
-     * Reverses the most recent uncommitted decision in this month.
+     * Reverses the most recent uncommitted decision in this month, and whatever was decided by the
+     * same swipe.
      *
      * @param among limits it to these items, for a session that shows only part of the month: a
      *   choice made elsewhere must not be undone from there without being seen.
-     * @return the media id that was reverted, or null if there was nothing to undo.
+     * @return the media ids that were reverted, none if there was nothing to undo.
      */
-    suspend fun undoLast(month: YearMonth?, among: List<Long>? = null): Long? {
+    suspend fun undoLast(month: YearMonth?, among: List<Long>? = null): List<Long> {
         val last = when (among) {
             null -> dao.mostRecentUncommitted(monthKey(month))
-            else -> dao.mostRecentUncommittedOf(among)
-        } ?: return null
-        dao.delete(last.mediaId)
-        return last.mediaId
+            // Chunked below SQLite's bound-variable limit.
+            else -> among.chunked(500)
+                .mapNotNull { dao.mostRecentUncommittedOf(it) }
+                .maxWithOrNull(compareBy({ it.decidedAtMs }, { it.mediaId }))
+        } ?: return emptyList()
+        val together = listOf(last.mediaId) + (dao.uncommittedAt(last.decidedAtMs) - last.mediaId)
+        together.forEach { dao.delete(it) }
+        return together
     }
+
+    /** Records one swipe on a group of similar photos: some stay, the rest goes. */
+    suspend fun recordTogether(decided: List<Triple<MediaItem, YearMonth?, Decision>>) {
+        val now = System.currentTimeMillis()
+        dao.upsertAll(decided.map { (item, month, decision) -> entity(item, month, decision, null, now) })
+    }
+
+    /** The latest decisions first, trashed photos included. */
+    suspend fun latest(limit: Int): List<Pair<Long, Decision>> =
+        dao.latest(limit).mapNotNull { row ->
+            Decision.entries.firstOrNull { it.name == row.decision }?.let { row.mediaId to it }
+        }
 
     /**
      * Records a decision straight from ids, for callers that no longer hold the [MediaItem].
@@ -79,19 +96,18 @@ class DecisionRepository(private val dao: DecisionDao) {
         month: YearMonth?,
         decision: Decision,
         edit: EditKind? = null,
-    ) {
-        dao.upsert(
-            DecisionEntity(
-                mediaId = item.id,
-                yearMonth = monthKey(month),
-                decision = decision.name,
-                sizeBytes = item.sizeBytes,
-                decidedAtMs = System.currentTimeMillis(),
-                committed = false,
-                editTag = edit?.name,
-            )
+    ) = dao.upsert(entity(item, month, decision, edit, System.currentTimeMillis()))
+
+    private fun entity(item: MediaItem, month: YearMonth?, decision: Decision, edit: EditKind?, atMs: Long) =
+        DecisionEntity(
+            mediaId = item.id,
+            yearMonth = monthKey(month),
+            decision = decision.name,
+            sizeBytes = item.sizeBytes,
+            decidedAtMs = atMs,
+            committed = false,
+            editTag = edit?.name,
         )
-    }
 
     /** Takes back the decision on one item. */
     suspend fun forget(mediaId: Long) = dao.delete(mediaId)

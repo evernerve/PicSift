@@ -13,8 +13,9 @@ android {
         applicationId = "com.evernerve.picsift"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = libs.versions.targetSdk.get().toInt()
-        versionCode = 4
-        versionName = "1.2.0"
+        versionCode = 5
+        versionName = "2.0.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     signingConfigs {
@@ -59,6 +60,12 @@ android {
         release {
             // R8 shrinks and obfuscates. Kept on because the release APK is what people download,
             // and an unshrunk Compose app is meaningfully larger for no benefit.
+            // The picture models need native code. Phones are ARM; the emulator that records the
+            // demo is not, and asks for its own with -Pemulator.
+            ndk {
+                abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+                if (project.hasProperty("emulator")) abiFilters += "x86_64"
+            }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -117,5 +124,9 @@ dependencies {
 
     implementation(libs.androidx.work.runtime)
 
+    implementation(libs.litert)
+
     testImplementation(libs.junit)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.junit)
 }

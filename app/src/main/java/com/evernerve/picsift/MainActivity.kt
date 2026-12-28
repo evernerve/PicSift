@@ -51,26 +51,34 @@ import com.evernerve.picsift.core.permission.MediaPermissions
 import com.evernerve.picsift.data.MediaScanner
 import com.evernerve.picsift.data.repository.DecisionRepository
 import com.evernerve.picsift.domain.DailyPick
+import com.evernerve.picsift.domain.Pile
 import com.evernerve.picsift.domain.SweepState
 import com.evernerve.picsift.domain.VideoExportPlan
 import com.evernerve.picsift.domain.model.Decision
 import com.evernerve.picsift.domain.model.EditKind
+import com.evernerve.picsift.domain.model.MediaItem
 import com.evernerve.picsift.feature.months.MonthCard
 import com.evernerve.picsift.feature.months.MonthsScreen
 import com.evernerve.picsift.feature.months.MonthsViewModel
 import com.evernerve.picsift.feature.months.ViewOptionsSheet
 import com.evernerve.picsift.feature.onboarding.PermissionScreen
 import com.evernerve.picsift.feature.onboarding.WelcomeScreen
+import com.evernerve.picsift.feature.piles.PileScreen
+import com.evernerve.picsift.feature.piles.PileViewModel
+import com.evernerve.picsift.feature.piles.PilesScreen
+import com.evernerve.picsift.feature.search.SearchScreen
+import com.evernerve.picsift.feature.search.SearchViewModel
 import com.evernerve.picsift.feature.summary.SummaryScreen
 import com.evernerve.picsift.feature.summary.SummaryViewModel
 import com.evernerve.picsift.feature.summary.TrashRun
-import com.evernerve.picsift.feature.sweep.DailyFinished
+import com.evernerve.picsift.feature.sweep.SessionFinished
 import com.evernerve.picsift.feature.sweep.SweepScreen
 import com.evernerve.picsift.feature.sweep.SweepViewModel
 import com.evernerve.picsift.feature.videos.VideosScreen
 import com.evernerve.picsift.feature.videos.VideosViewModel
 import com.evernerve.picsift.work.CollageWorker
 import com.evernerve.picsift.work.ReminderWorker
+import com.evernerve.picsift.work.ScanWorker
 import com.evernerve.picsift.work.TrimExportWorker
 import kotlinx.coroutines.launch
 import java.time.YearMonth
@@ -111,12 +119,20 @@ class MainActivity : ComponentActivity() {
  *
  * The library would buy route parsing, deep links and a back stack that this app does not have a use
  * for. A saved string, an AnimatedContent and a BackHandler are the whole requirement. Encoded
- * as `""`, `"daily"`, `"videos"`, `"sweep:<monthKey>"` or `"summary:<monthKey>"`, and stored via
- * rememberSaveable so a rotation or process death returns to the same screen.
+ * as `""`, `"daily"`, `"videos"`, `"piles"`, `"search"`, `"sweep:<monthKey>"`,
+ * `"summary:<monthKey>"`, `"pile:<name>"`, or `"similar:"`, `"found:"` and `"review:"` with the ids of
+ * what they show, and stored via rememberSaveable so a rotation or process death returns to the same
+ * screen.
  */
 private const val MONTHS_ROUTE = ""
 private const val DAILY_ROUTE = "daily"
 private const val VIDEOS_ROUTE = "videos"
+private const val PILES_ROUTE = "piles"
+private const val SEARCH_ROUTE = "search"
+private const val PILE_PREFIX = "pile:"
+private const val SIMILAR_PREFIX = "similar:"
+private const val FOUND_PREFIX = "found:"
+private const val REVIEW_PREFIX = "review:"
 private const val SWEEP_PREFIX = "sweep:"
 private const val SUMMARY_PREFIX = "summary:"
 
@@ -223,6 +239,12 @@ private fun PicSiftRoot(dailyRequested: MutableState<Boolean>) {
         if (access != MediaAccess.Denied) monthsVm.load()
     }
 
+    // Each time the gallery has been read, in case there is something new in it. Not in the middle of
+    // reading it, because the scan would wait for the same thing.
+    LaunchedEffect(monthsState.loading) {
+        if (access != MediaAccess.Denied && !monthsState.loading) ScanWorker.start(context)
+    }
+
     @Composable
     fun Months(onOpenMonth: (MonthCard) -> Unit) {
         MonthsScreen(
@@ -240,6 +262,9 @@ private fun PicSiftRoot(dailyRequested: MutableState<Boolean>) {
             onOpenMonth = onOpenMonth,
             onOpenVideos = { route = VIDEOS_ROUTE },
             onOpenDaily = { route = DAILY_ROUTE },
+            onOpenSimilar = { route = SIMILAR_PREFIX + monthsState.insights?.groupIds.orEmpty().joinToString(",") },
+            onOpenPiles = { route = PILES_ROUTE },
+            onOpenSearch = { route = SEARCH_ROUTE },
             gridState = monthsGridState,
             animateEntry = !tilesHaveAnimated,
             onEntryAnimated = { tilesHaveAnimated = true },
@@ -351,6 +376,69 @@ private fun PicSiftRoot(dailyRequested: MutableState<Boolean>) {
                 onClose = { route = MONTHS_ROUTE },
             )
 
+            shown.startsWith(SIMILAR_PREFIX) -> SelectionRoute(
+                title = "Similar shots",
+                ids = shown.removePrefix(SIMILAR_PREFIX).toIds(),
+                container = container,
+                insets = insets,
+                onReview = { route = REVIEW_PREFIX + it.joinToString(",") },
+                onClose = {
+                    monthsVm.load()
+                    route = MONTHS_ROUTE
+                },
+            )
+
+            shown.startsWith(FOUND_PREFIX) -> SelectionRoute(
+                title = "Search results",
+                ids = shown.removePrefix(FOUND_PREFIX).toIds(),
+                container = container,
+                insets = insets,
+                onReview = { route = REVIEW_PREFIX + it.joinToString(",") },
+                onClose = { route = SEARCH_ROUTE },
+            )
+
+            shown == SEARCH_ROUTE -> SearchRoute(
+                container = container,
+                insets = insets,
+                onSweep = { found -> route = FOUND_PREFIX + found.joinToString(",") { it.id.toString() } },
+                onClose = {
+                    monthsVm.load()
+                    route = MONTHS_ROUTE
+                },
+            )
+
+            shown == PILES_ROUTE -> PilesRoute(
+                container = container,
+                insets = insets,
+                onOpen = { route = PILE_PREFIX + it.name },
+                onClose = {
+                    monthsVm.load()
+                    route = MONTHS_ROUTE
+                },
+            )
+
+            shown.startsWith(PILE_PREFIX) -> {
+                val pile = Pile.entries.firstOrNull { it.name == shown.removePrefix(PILE_PREFIX) }
+                PileRoute(
+                    pile = pile,
+                    ids = emptyList(),
+                    container = container,
+                    insets = insets,
+                    onClose = { route = PILES_ROUTE },
+                )
+            }
+
+            shown.startsWith(REVIEW_PREFIX) -> PileRoute(
+                pile = null,
+                ids = shown.removePrefix(REVIEW_PREFIX).toIds(),
+                container = container,
+                insets = insets,
+                onClose = {
+                    monthsVm.load(forceRefresh = true)
+                    route = MONTHS_ROUTE
+                },
+            )
+
             shown == VIDEOS_ROUTE -> VideosRoute(
                 container = container,
                 insets = insets,
@@ -378,6 +466,10 @@ private fun SweepRoute(
     only: List<Long>? = null,
     /** What to show at the end instead of the month's own summary. */
     finished: (@Composable (SweepState, Modifier) -> Unit)? = null,
+    /** Set when [only] comes from all over the gallery. [monthKey] means nothing then. */
+    title: String? = null,
+    /** With the ids that are marked to go. Used in place of [onReview] together with [title]. */
+    onReviewMarked: (List<Long>) -> Unit = {},
 ) {
     val month = remember(monthKey) { parseMonthKey(monthKey) }
 
@@ -385,13 +477,14 @@ private fun SweepRoute(
     // still holding the previous month's items.
     val vm: SweepViewModel = viewModel(
         key = "sweep-$monthKey-${only?.joinToString().orEmpty()}",
-        factory = SweepViewModel.Factory(month, container, only),
+        factory = SweepViewModel.Factory(month, container, only, anyMonth = title != null),
     )
     val state by vm.state.collectAsState()
     val strip by vm.strip.collectAsState()
     val notice by vm.notice.collectAsState()
     val privacy by vm.privacy.collectAsState()
     val collage by vm.collage.collectAsState()
+    val likelyFirst by vm.likelyFirst.collectAsState()
     val context = LocalContext.current
 
     LaunchedEffect(vm) { vm.reload() }
@@ -408,9 +501,14 @@ private fun SweepRoute(
         onUndo = vm::undo,
         onFocus = vm::focus,
         nextMonth = nextMonth,
-        onReview = onReview,
+        onReview = if (title == null) onReview else { { onReviewMarked(state.markedForDeletion.map { it.id }) } },
         onNextMonth = onNextMonth,
         onClose = onClose,
+        title = title,
+        onDecideGroup = vm::decideGroup,
+        onSkipGroup = vm::skipGroup,
+        likelyFirst = likelyFirst,
+        onSetLikelyFirst = vm::setLikelyFirst,
         strip = strip,
         notice = notice,
         onOpenTrim = vm::loadStrip,
@@ -442,7 +540,7 @@ private fun SweepRoute(
                 startMs = confirmation.range.startMs,
                 endMs = confirmation.range.endMs,
                 displayName = confirmation.item.displayName,
-                monthKey = DecisionRepository.monthKey(month),
+                monthKey = DecisionRepository.monthKey(vm.monthOf(confirmation.item)),
                 dateTakenMs = confirmation.item.dateTakenMs,
                 sizeBytes = confirmation.item.sizeBytes,
                 replaceOriginal = confirmation.replaceOriginal,
@@ -515,8 +613,111 @@ private fun DailyRoute(
         only = shown.ids,
         finished = { state, modifier ->
             LaunchedEffect(Unit) { scope.launch { container.daily.finishToday() } }
-            DailyFinished(state, daily.streak, onRemindMe, { onReview(month) }, onClose, modifier)
+            SessionFinished(
+                headline = "Done for today.",
+                closeLabel = "See you tomorrow",
+                state = state,
+                onReview = { onReview(month) },
+                onClose = onClose,
+                modifier = modifier,
+                streak = daily.streak,
+                onRemindMe = onRemindMe,
+            )
         },
+    )
+}
+
+/** A sweep through photos from all over the gallery. */
+@Composable
+private fun SelectionRoute(
+    title: String,
+    ids: List<Long>,
+    container: AppContainer,
+    insets: PaddingValues,
+    onReview: (List<Long>) -> Unit,
+    onClose: () -> Unit,
+) {
+    SweepRoute(
+        monthKey = "",
+        container = container,
+        insets = insets,
+        nextMonth = null,
+        onReview = {},
+        onNextMonth = {},
+        onClose = onClose,
+        only = ids,
+        title = title,
+        onReviewMarked = onReview,
+        finished = { state, modifier ->
+            SessionFinished(
+                headline = "That was all of them.",
+                closeLabel = "Done",
+                state = state,
+                onReview = { onReview(state.markedForDeletion.map { it.id }) },
+                onClose = onClose,
+                modifier = modifier,
+            )
+        },
+    )
+}
+
+@Composable
+private fun SearchRoute(
+    container: AppContainer,
+    insets: PaddingValues,
+    onSweep: (List<MediaItem>) -> Unit,
+    onClose: () -> Unit,
+) {
+    val vm: SearchViewModel = viewModel(factory = SearchViewModel.Factory(container))
+    val phrase by vm.phrase.collectAsState()
+    val results by vm.results.collectAsState()
+    val progress by vm.progress.collectAsState()
+    LaunchedEffect(vm) { vm.refresh() }
+    BackHandler(onBack = onClose)
+    SearchScreen(phrase, results, progress, vm::search, onSweep, onClose, insets)
+}
+
+@Composable
+private fun PilesRoute(
+    container: AppContainer,
+    insets: PaddingValues,
+    onOpen: (Pile) -> Unit,
+    onClose: () -> Unit,
+) {
+    val progress by container.insights.progress.collectAsState()
+    var piles by remember { mutableStateOf<Map<Pile, List<MediaItem>>?>(null) }
+    LaunchedEffect(progress.done / 250, progress.running) { piles = container.insights.piles() }
+    BackHandler(onBack = onClose)
+    PilesScreen(piles, progress, onOpen, onClose, insets)
+}
+
+/** One of the quick piles, or with none the given ids to look over before they go. */
+@Composable
+private fun PileRoute(
+    pile: Pile?,
+    ids: List<Long>,
+    container: AppContainer,
+    insets: PaddingValues,
+    onClose: () -> Unit,
+) {
+    val vm: PileViewModel = viewModel(
+        key = "pile-${pile?.name ?: ids.joinToString()}",
+        factory = PileViewModel.Factory(container, pile, ids),
+    )
+    val state by vm.state.collectAsState()
+    LaunchedEffect(vm) { vm.reload() }
+    TrashConfirmation(vm.trashRun)
+    BackHandler(onBack = onClose)
+    PileScreen(
+        title = pile?.label ?: "${state.marked.size} to delete",
+        line = pile?.line ?: "A last look before they go.",
+        state = state,
+        onMark = vm::mark,
+        onMarkAll = vm::markAll,
+        onTakeBack = vm::takeBack,
+        onCommit = vm::commit,
+        onClose = onClose,
+        insets = insets,
     )
 }
 
@@ -527,6 +728,7 @@ private fun VideosRoute(container: AppContainer, insets: PaddingValues, onClose:
     LaunchedEffect(vm) { vm.reload() }
     TrashConfirmation(vm.trashRun)
     BackHandler(onBack = onClose)
+    val context = LocalContext.current
 
     VideosScreen(
         state = state,
@@ -534,6 +736,25 @@ private fun VideosRoute(container: AppContainer, insets: PaddingValues, onClose:
         onKeep = vm::keep,
         onTakeBack = vm::takeBack,
         onCommit = vm::commit,
+        onShrink = { item, option ->
+            // Marks nothing yet. The worker marks the original once the copy exists.
+            TrimExportWorker.enqueue(
+                context = context,
+                sourceUri = MediaScanner.uriFor(item),
+                sourceId = item.id,
+                startMs = 0L,
+                endMs = item.durationMs ?: 0L,
+                displayName = item.displayName,
+                monthKey = DecisionRepository.monthKey(vm.monthOf(item)),
+                dateTakenMs = item.dateTakenMs,
+                sizeBytes = item.sizeBytes,
+                replaceOriginal = true,
+                speed = 1f,
+                durationMs = item.durationMs ?: 0L,
+                targetHeight = option.targetHeight ?: 0,
+                bitrate = option.bitrate,
+            )
+        },
         onClose = onClose,
         insets = insets,
     )
@@ -605,6 +826,8 @@ private fun SummaryRoute(
  */
 private fun parseMonthKey(key: String): YearMonth? =
     runCatching { YearMonth.parse(key) }.getOrNull()
+
+private fun String.toIds(): List<Long> = split(',').mapNotNull { it.toLongOrNull() }
 
 /** Compose's LocalContext can be a wrapper, so the Activity has to be unwrapped rather than cast. */
 private tailrec fun Context.findActivity(): Activity? = when (this) {

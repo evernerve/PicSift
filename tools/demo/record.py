@@ -76,17 +76,18 @@ def tap(pattern, wait=1.5):
     time.sleep(wait)
 
 
-def open_month(name):
+def open_month(name, year=None):
     """From the grid, scrolling down to the month if it is not on screen."""
-    for _ in range(4):
-        try:
-            x, y = find(f"^{name}", tries=1)
-            if y < 2200:
+    reached = year is None
+    for _ in range(12):
+        visible = nodes()
+        top = next((y for label, _, y in visible if label == str(year)), 0)
+        reached = reached or top > 0
+        for label, x, y in visible:
+            if reached and re.search(f"^{name}", label) and top <= y < 2200:
                 sh(f"input tap {x} {y}")
                 time.sleep(3)
                 return
-        except RuntimeError:
-            pass
         sh("input swipe 540 1900 540 1100 500")
         time.sleep(1.5)
     raise RuntimeError(f"no month {name}")
@@ -171,9 +172,10 @@ def setup():
     sh("am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS", check=False)
     time.sleep(60)
     adb("install", "-r", APK)
-    sh("mkdir -p /sdcard/DCIM/Camera")
-    for f in sorted(GALLERY.iterdir()):
-        adb("push", str(f), f"/sdcard/DCIM/Camera/{f.name}")
+    for f in sorted(p for p in GALLERY.rglob("*") if p.is_file()):
+        folder = f.parent.name if f.parent != GALLERY else ""
+        target = {"": "DCIM/Camera", "Download": "Download"}.get(folder, f"Pictures/{folder}")
+        adb("push", str(f), f"/sdcard/{target}/{f.name}")
     sh("content call --uri content://media --method scan_volume --arg external_primary")
     global before
     before = library()
@@ -446,10 +448,153 @@ def privacy():
     tap("^Turn privacy mode off$", 1)
 
 
-for title, fn in [("setup", setup), ("onboarding", onboarding), ("sweep and review", sweep),
+def scan():
+    """Waits until the app has looked at every photo."""
+    home()
+    started = time.time()
+    while time.time() - started < 600:
+        seen = [n[0] for n in nodes()]
+        if any(re.match(r"\d+ groups?", label) for label in seen) and not any("Looking" in label for label in seen):
+            break
+        time.sleep(5)
+    else:
+        print(sh("logcat -d | grep -iE 'picsift|tflite|WM-' | tail -60", check=False))
+        raise RuntimeError(f"the scan did not finish: {seen}")
+    print(f"scan finished {time.time() - started:.0f} s after opening the app:", seen)
+    shot("insights")
+
+
+def to_trash():
+    tap(r"^Move \d+ to trash", 3)
+    tap("(?i)^allow$", 5)
+    find(r"cleared\.$")
+
+
+def similar():
+    home()
+    tap("^Similar shots$", 4)
+    shot("similar")
+    print("first group:", [n[0] for n in nodes()])
+    held_drag("similar-swipe", 900, 1100)
+    tap("^Choose yourself$", 2)
+    shot("similar-choose")
+    tap("^Back to the group$", 2)
+    start = position()
+    swipe("keep", 2)
+    if position() == start:
+        swipe("keep", 2)
+    after = position()
+    shot("similar-next")
+    tap("^Undo$", 2)
+    if after == start or position() != start:
+        raise RuntimeError(f"undo should bring the whole group back: {start}, {after}, {position()}")
+    for _ in range(12):
+        if any(n[0] == "That was all of them." for n in nodes()):
+            break
+        swipe("keep", 2)
+    shot("similar-done", 1.5)
+    tap("^Review and delete$", 3)
+    shot("similar-review")
+    to_trash()
+    shot("similar-cleared")
+
+
+def piles():
+    home()
+    tap("^Quick piles$", 3)
+    shot("piles")
+    print("piles:", [n[0] for n in nodes()])
+    for name in ("Exact copies", "Blurry and dark", "Memes", "Receipts and tickets"):
+        tap(f"^{name}$", 3)
+        shot("pile-" + name.split()[0].lower())
+        tap("^Back$", 2)
+    tap("^Receipts and tickets$", 3)
+    x, y = find("^Photo$")
+    sh(f"input tap {x} {y}")
+    time.sleep(1)
+    find("^Move 1 to trash")
+    shot("pile-marked")
+    sh(f"input tap {x} {y}")
+    time.sleep(1)
+    tap("^Mark all$", 2)
+    to_trash()
+    shot("pile-cleared")
+    tap("^Back$", 2)
+    tap("^From chats$", 3)
+    tap("^Mark all$", 2)
+    shot("pile-chats")
+    to_trash()
+
+
+def search():
+    home()
+    tap("^Search$", 3)
+    shot("search-empty")
+    sh("input text 'coffee'")
+    time.sleep(6)
+    shot("search")
+    print("search:", [n[0] for n in nodes()])
+    find(r"^\d+ match")
+    tap("^Sweep th", 4)
+    shot("search-sweep")
+    find("^Search results$")
+
+
+def taste():
+    """Forty clear choices each way, then the app puts the likely ones first."""
+    home()
+    open_month("June", 2025)
+    x, y = find("^Keep$")
+    for _ in range(8):
+        for _ in range(12):
+            sh(f"input tap {x} {y}")
+            time.sleep(0.9)
+        if any(re.search(r"sifted\.$", n[0]) for n in nodes()):
+            break
+    home()
+    open_month("May", 2025)
+    time.sleep(3)
+    shot("likely-first")
+    find("^You usually bin these$")
+    tap("^By date$", 2)
+    shot("likely-by-date")
+    tap("^Likely to go first$", 2)
+
+
+def shrink():
+    home()
+    tap("^Big videos$", 4)
+    x, y = find(r"^\d+ (MB|KB)$")
+    sh(f"input swipe {x} {y} {x} {y} 900")
+    time.sleep(3)
+    shot("shrink-offer")
+    tap("^Keep a smaller copy$", 2)
+    shot("shrink")
+    already = set(sh("ls /sdcard/Movies/PicSift", check=False).split())
+    tap("^Make a smaller copy$", 1)
+    shot("shrink-running", 0)
+    for _ in range(80):
+        made = [f for f in sh("ls /sdcard/Movies/PicSift", check=False).split() if f not in already]
+        if made and made[0].endswith(".mp4") and not made[0].startswith("."):
+            break
+        time.sleep(3)
+    else:
+        print(sh("logcat -d | grep -iE 'picsift|transformer|WM-' | tail -60", check=False))
+        raise RuntimeError("no smaller copy appeared")
+    adb("pull", f"/sdcard/Movies/PicSift/{made[0]}", "/tmp/small.mp4")
+    print("SHRUNK", made, subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration,size:stream=codec_name,width,height",
+                                          "-of", "csv=p=0", "/tmp/small.mp4"], capture_output=True, text=True).stdout)
+    home()
+    tap("^Big videos$", 4)
+    shot("shrink-done")
+    print("videos after shrinking:", [n[0] for n in nodes()])
+
+
+for title, fn in [("setup", setup), ("onboarding", onboarding), ("sweep and review", sweep), ("scan", scan),
                   ("trim", trim), ("collage", collage), ("buttons", buttons), ("privacy mode", privacy),
-                  ("videos", videos), ("daily", daily), ("photo dates untouched", untouched)]:
-    if not sys.argv[4:] or title in ("setup", "onboarding", "photo dates untouched", *sys.argv[4:]):
+                  ("videos", videos), ("daily", daily), ("similar", similar), ("piles", piles),
+                  ("search", search), ("taste", taste), ("shrink", shrink), ("photo dates untouched", untouched)]:
+    if not sys.argv[4:] or title in ("setup", "onboarding", "scan", "photo dates untouched", *sys.argv[4:]):
         step(title, fn)
 
 (OUT / "report.txt").write_text("\n".join(failures) or "all steps passed")

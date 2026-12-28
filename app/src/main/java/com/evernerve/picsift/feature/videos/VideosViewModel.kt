@@ -7,10 +7,15 @@ import com.evernerve.picsift.AppContainer
 import com.evernerve.picsift.data.TrashManager
 import com.evernerve.picsift.data.repository.DecisionRepository
 import com.evernerve.picsift.data.repository.MediaRepository
+import com.evernerve.picsift.domain.ShrinkOption
+import com.evernerve.picsift.domain.VideoShrink
 import com.evernerve.picsift.domain.model.Decision
 import com.evernerve.picsift.domain.model.MediaItem
 import com.evernerve.picsift.feature.summary.CommitResult
 import com.evernerve.picsift.feature.summary.TrashRun
+import com.evernerve.picsift.work.ShrinkJobs
+import com.evernerve.picsift.work.TrimExportWorker
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -29,8 +34,12 @@ data class VideosUiState(
     val committing: Boolean = false,
     val lastResult: CommitResult? = null,
     val error: String? = null,
+    /** Ids of the videos a smaller copy is being made of. */
+    val shrinking: Set<Long> = emptySet(),
 ) {
     val toDelete: List<MediaItem> get() = videos.filter { it.id in marked }
+
+    fun shrinkOptions(item: MediaItem): List<ShrinkOption> = VideoShrink.options(item, TrimExportWorker.hasHevc)
 
     /** The next one nobody has decided on, going down the list from [id] and starting over at the end. */
     fun nextAfter(id: Long): MediaItem? {
@@ -49,12 +58,14 @@ class VideosViewModel(
     private val media: MediaRepository,
     private val decisions: DecisionRepository,
     trash: TrashManager,
+    private val shrinkJobs: Flow<ShrinkJobs>,
 ) : ViewModel() {
 
     private val loading = MutableStateFlow(true)
     private val videos = MutableStateFlow<List<MediaItem>>(emptyList())
     private val lastResult = MutableStateFlow<CommitResult?>(null)
     private val error = MutableStateFlow<String?>(null)
+    private val shrinking = MutableStateFlow<Set<Long>>(emptySet())
     private var months: Map<Long, YearMonth?> = emptyMap()
 
     val trashRun = TrashRun(
@@ -74,9 +85,9 @@ class VideosViewModel(
             combine(loading, videos) { l, v -> l to v },
             decisions.decisionsByMonth(),
             trashRun.running,
-            lastResult,
-            error,
-        ) { (loading, videos), ledger, committing, result, error ->
+            combine(lastResult, error) { r, e -> r to e },
+            shrinking,
+        ) { (loading, videos), ledger, committing, (result, error), shrinking ->
             val all = ledger.values.flatMap { it.entries }.associate { it.key to it.value }
             VideosUiState(
                 loading = loading,
@@ -85,12 +96,28 @@ class VideosViewModel(
                 committing = committing,
                 lastResult = result,
                 error = error,
+                shrinking = shrinking,
             )
         }.stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = VideosUiState(),
         )
+
+    init {
+        viewModelScope.launch {
+            shrinkJobs.collect { jobs ->
+                val finished = shrinking.value - jobs.running
+                shrinking.value = jobs.running
+                if (finished.isEmpty()) return@collect
+                if (finished.any { it in jobs.failed }) {
+                    error.value = "A smaller copy did not work out. The original is untouched."
+                }
+                // The copy is in the gallery now, and the original is marked.
+                read()
+            }
+        }
+    }
 
     /** Reads the gallery afresh each time the screen is opened; this view model outlives it. */
     fun reload() {
@@ -102,10 +129,12 @@ class VideosViewModel(
 
     private suspend fun read() {
         val gallery = media.gallery()
-        months = gallery.monthsInOrder.flatMap { (month, items) -> items.map { it.id to month } }.toMap()
+        months = gallery.monthOf
         videos.value = gallery.videosToClear(decisions.decisionsByMonth().first())
         loading.value = false
     }
+
+    fun monthOf(item: MediaItem): YearMonth? = months[item.id]
 
     fun mark(item: MediaItem) = record(item, Decision.DELETE)
 
@@ -128,6 +157,6 @@ class VideosViewModel(
     class Factory(private val container: AppContainer) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
-            VideosViewModel(container.media, container.decisions, container.trash) as T
+            VideosViewModel(container.media, container.decisions, container.trash, container.shrinkJobs) as T
     }
 }

@@ -38,7 +38,14 @@ data class SweepState(
      * because an edit is a modifier on a keep, not a competing verdict.
      */
     val edits: Map<Long, EditKind> = emptyMap(),
+    /** Similar shots among the items. Each group is judged as one card. */
+    val groups: List<ShotGroup> = emptyList(),
+    /** How likely each item is to be deleted, or null when nothing has been learned yet. */
+    val chances: Map<Long, Float>? = null,
 ) {
+    private val groupById: Map<Long, ShotGroup> =
+        groups.flatMap { group -> group.photos.map { it.id to group } }.toMap()
+
     /** Never judged at all. */
     val pending: List<MediaItem> = items.filter { decisions[it.id] == null }
 
@@ -73,6 +80,23 @@ data class SweepState(
             ?: pending.firstOrNull()
             ?: skipped.firstOrNull()
 
+    /** The group [current] stands for, or null when it is judged by itself. */
+    val group: ShotGroup? = current?.let(::openGroup)
+
+    /** What is on top of the deck: the best of the group, or the item itself. */
+    val card: MediaItem? = group?.best ?: current
+
+    /** What is left to decide in the group of [item]. One photo alone is not a group any more. */
+    private fun openGroup(item: MediaItem): ShotGroup? {
+        val whole = groupById[item.id] ?: return null
+        val open = whole.photos.filter { decisions[it.id] == null || decisions[it.id] == Decision.SKIP }
+        return when {
+            item !in open || open.size < 2 -> null
+            open.size == whole.photos.size -> whole
+            else -> ShotGroup(open, "Best of what is left")
+        }?.takeIf { it.bin.isNotEmpty() }
+    }
+
     val totalCount: Int get() = items.size
     val remaining: Int get() = pending.size + skipped.size
     val progress: Float get() = if (items.isEmpty()) 0f else decidedCount.toFloat() / items.size
@@ -92,7 +116,12 @@ data class SweepState(
             SweepPhase.SKIPS -> skipped
             SweepPhase.DONE -> return emptyList()
         }
-        return queue.filter { it.id != current?.id }.take(limit)
+        return queue.asSequence()
+            .filter { it != current && group?.photos?.contains(it) != true }
+            .map { openGroup(it)?.best ?: it }
+            .distinct()
+            .take(limit)
+            .toList()
     }
 
     /**

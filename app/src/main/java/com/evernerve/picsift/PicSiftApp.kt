@@ -14,7 +14,11 @@ import com.evernerve.picsift.data.TrashManager
 import com.evernerve.picsift.data.db.PicSiftDatabase
 import com.evernerve.picsift.data.repository.DailyRepository
 import com.evernerve.picsift.data.repository.DecisionRepository
+import com.evernerve.picsift.data.repository.InsightsRepository
 import com.evernerve.picsift.data.repository.MediaRepository
+import com.evernerve.picsift.work.ShrinkJobs
+import com.evernerve.picsift.work.TrimExportWorker
+import kotlinx.coroutines.flow.Flow
 
 /**
  * Hand-rolled dependency container, deliberately instead of Hilt.
@@ -35,13 +39,19 @@ class AppContainer(private val context: Context) {
             // No destructive fallback anywhere in this builder, deliberately. If a migration is ever
             // missing, crashing loudly in development is far better than wiping the user's entire
             // decision history in the field to make the schema fit.
-            .addMigrations(PicSiftDatabase.MIGRATION_1_2)
+            .addMigrations(PicSiftDatabase.MIGRATION_1_2, PicSiftDatabase.MIGRATION_2_3)
             .build()
     }
 
     val media: MediaRepository by lazy { MediaRepository(context.contentResolver) }
 
     val decisions: DecisionRepository by lazy { DecisionRepository(database.decisionDao()) }
+
+    val insights: InsightsRepository by lazy {
+        InsightsRepository(context, database.traitsDao(), media, decisions)
+    }
+
+    val shrinkJobs: Flow<ShrinkJobs> by lazy { TrimExportWorker.shrinkJobs(context) }
 
     val trash: TrashManager by lazy { TrashManager(context.contentResolver) }
 

@@ -42,6 +42,8 @@ fun DecisionBar(
     onTrim: () -> Unit,
     onCollage: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Set for a group of similar shots, where choosing takes the place of the collage. */
+    onChoose: (() -> Unit)? = null,
 ) {
     Row(
         modifier = modifier.fillMaxWidth().padding(horizontal = Spacing.md),
@@ -78,7 +80,9 @@ fun DecisionBar(
                 background = if (later) PicSiftColors.Skip else Color.Transparent,
             )
             // Collage is to photos what trim is to videos, so the two share one place.
-            if (isVideo) {
+            if (onChoose != null) {
+                RoundButton(PicSiftIcons.Images, "Choose yourself", onChoose, background = Color.Transparent)
+            } else if (isVideo) {
                 RoundButton(PicSiftIcons.Trim, "Trim video", onTrim, background = Color.Transparent)
             } else {
                 RoundButton(

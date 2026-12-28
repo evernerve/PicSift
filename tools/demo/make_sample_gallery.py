@@ -9,15 +9,16 @@ with scikit-image (public domain / CC0) and scikit-learn (CC BY 2.0, see docs/CR
 """
 import os
 import random
+import shutil
 import subprocess
 import sys
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import numpy as np
 import skimage
 import sklearn
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 W, H = 1200, 1600
 
@@ -179,14 +180,14 @@ def real_photos():
     return [sk / "coffee.png", sk / "chelsea.png", sl / "china.jpg", sl / "flower.jpg", sk / "rocket.jpg"]
 
 
-def save(img, path, taken, sideways=False):
+def save(img, path, taken, sideways=False, size=3200):
     exif = Image.Exif()
     stamp = taken.strftime("%Y:%m:%d %H:%M:%S")
     exif[306] = stamp
     exif.get_ifd(0x8769)[36867] = stamp
     # Phone-sized with a little sensor grain, so file sizes in the app look like a real gallery's.
     img = img.convert("RGB")
-    scale = 3200 / max(img.size)
+    scale = size / max(img.size)
     img = img.resize((round(img.width * scale), round(img.height * scale)), Image.LANCZOS)
     grain = np.random.default_rng(1).normal(0, 3, (img.height, img.width, 1)).astype(np.int16)
     img = Image.fromarray(np.clip(np.asarray(img, np.int16) + grain, 0, 255).astype(np.uint8))
@@ -209,6 +210,145 @@ def video(still, path, taken, seconds):
         "-metadata", f"creation_time={taken:%Y-%m-%dT%H:%M:%SZ}", str(path),
     ], check=True)
     os.utime(path, (taken.timestamp(), taken.timestamp()))
+
+
+def text(d, xy, words, size, fill, anchor="mm", **more):
+    d.text(xy, words, font=ImageFont.load_default(size), fill=fill, anchor=anchor, **more)
+
+
+def burst(photo, count, rng):
+    """The same moment a few times over: the frame moves a little, and some shots are softer."""
+    w, h = photo.size
+    for i in range(count):
+        z = rng.uniform(0.88, 0.94)
+        x, y = rng.uniform(0, 1 - z) * w, rng.uniform(0, 1 - z) * h
+        shot = photo.crop((int(x), int(y), int(x + z * w), int(y + z * h)))
+        soft = 0 if i == count // 2 else rng.uniform(0.0015, 0.004) * w
+        yield shot.filter(ImageFilter.GaussianBlur(soft))
+
+
+def screenshot(rng, title):
+    img = Image.new("RGB", (1080, 2340), (247, 248, 250))
+    d = ImageDraw.Draw(img)
+    d.rectangle((0, 0, 1080, 260), fill=rng.choice([(28, 92, 210), (20, 130, 100), (120, 60, 190)]))
+    text(d, (60, 170), title, 64, "white", "lm")
+    for row in range(12):
+        y = 330 + row * 160
+        d.ellipse((60, y, 160, y + 100), fill=tuple(rng.randint(120, 220) for _ in range(3)))
+        d.rounded_rectangle((200, y + 12, rng.randint(480, 760), y + 40), 14, fill=(70, 74, 84))
+        d.rounded_rectangle((200, y + 62, rng.randint(700, 1000), y + 84), 11, fill=(196, 200, 208))
+    return img
+
+
+def receipt(rng, shop):
+    """A till receipt lying on a table."""
+    img = gradient([(0, (118, 80, 52)), (1, (92, 60, 38))])
+    d = ImageDraw.Draw(img)
+    for x in range(0, W, 170):
+        d.line((x, 0, x + 20, H), fill=(78, 50, 32), width=5)
+    paper = Image.new("RGB", (640, 1240), (246, 244, 238))
+    p = ImageDraw.Draw(paper)
+    text(p, (320, 80), shop, 58, (30, 30, 34))
+    text(p, (320, 150), "Thank you for your visit", 30, (60, 60, 64))
+    total = 0
+    for row, item in enumerate(rng.sample(["Bread", "Milk", "Coffee", "Apples", "Butter", "Pasta", "Cheese",
+                                           "Tomatoes", "Rice", "Orange juice"], 8)):
+        price = rng.randint(90, 899)
+        total += price
+        text(p, (50, 250 + row * 74), item, 38, (40, 40, 44), "lm")
+        text(p, (590, 250 + row * 74), f"{price / 100:.2f}", 38, (40, 40, 44), "rm")
+    p.line((50, 860, 590, 860), fill=(40, 40, 44), width=4)
+    text(p, (50, 920), "TOTAL", 52, (20, 20, 24), "lm")
+    text(p, (590, 920), f"{total / 100:.2f}", 52, (20, 20, 24), "rm")
+    x = 70
+    while x < 570:
+        bar = rng.randint(3, 12)
+        p.rectangle((x, 1010, x + bar, 1150), fill=(20, 20, 24))
+        x += bar + rng.randint(4, 12)
+    turned = paper.rotate(rng.uniform(-7, 7), Image.BICUBIC, expand=True)
+    alpha = np.asarray(turned).sum(axis=2) > 30
+    img.paste(turned, ((W - turned.width) // 2, (H - turned.height) // 2), Image.fromarray((alpha * 255).astype(np.uint8)))
+    return img
+
+
+def meme(photo, top, bottom):
+    img = photo.convert("RGB")
+    scale = 1080 / img.width
+    img = img.resize((1080, round(img.height * scale)), Image.LANCZOS)
+    d = ImageDraw.Draw(img)
+    for words, y in ((top, 70), (bottom, img.height - 70)):
+        text(d, (540, y), words, 84, "white", stroke_width=7, stroke_fill="black")
+    return img
+
+
+def poster(rng, words):
+    """The kind of picture that arrives in a group chat and is never looked at again."""
+    a, b = [tuple(rng.randint(90, 250) for _ in range(3)) for _ in range(2)]
+    img = gradient([(0, a), (1, b)], 1080, 1080)
+    d = ImageDraw.Draw(img)
+    for _ in range(14):
+        x, y, r = rng.randint(0, 1080), rng.randint(0, 1080), rng.randint(20, 90)
+        d.ellipse((x - r, y - r, x + r, y + r), fill=tuple(rng.randint(120, 255) for _ in range(3)))
+    d.rounded_rectangle((110, 380, 970, 700), 60, fill="white")
+    text(d, (540, 540), words, 92, (40, 40, 60))
+    return img
+
+
+def clutter(out, rng):
+    """What a real gallery collects besides photos, for the similar shots, the quick piles and the search.
+
+    It is older than the months above. Folders stand for the folders on the phone.
+    """
+    data = Path(skimage.__file__).parent / "data"
+    cat, coffee = Image.open(data / "chelsea.png"), Image.open(data / "coffee.png")
+    shots, chats, downloads = (out / name for name in ("Screenshots", "WhatsApp Images", "Download"))
+    for folder in (shots, chats, downloads):
+        folder.mkdir(exist_ok=True)
+
+    def name(taken):
+        return f"IMG_{taken:%Y%m%d_%H%M%S}.jpg"
+
+    draw, sky = SCENES[1]
+    for day, photo, count in ((4, cat, 5), (12, coffee, 4), (21, draw(rng, sky), 3)):
+        for i, shot in enumerate(burst(photo, count, rng)):
+            taken = datetime(2026, 5, day, 17, 20, 3 * i)
+            save(shot, out / name(taken), taken)
+    for i, shop in enumerate(["CORNER SHOP", "GREEN GROCER", "CITY MARKET"]):
+        taken = datetime(2026, 4, 3 + i * 6, 18, 5)
+        save(receipt(rng, shop), out / name(taken), taken, size=2400)
+    soft = [photo.transpose(Image.FLIP_LEFT_RIGHT).filter(ImageFilter.GaussianBlur(photo.width / 150)) for photo in (cat, coffee)]
+    pocket = Image.fromarray((np.asarray(SCENES[2][0](rng, "night")) * 0.12).astype(np.uint8))
+    for i, photo in enumerate([*soft, pocket]):
+        taken = datetime(2026, 4, 4 + i * 7, 21, 10)
+        save(photo, out / name(taken), taken)
+    for i, title in enumerate(["Orders", "Timetable", "Messages", "Settings", "Tickets"]):
+        taken = datetime(2026, 4, 2 + i * 5, 12, 30)
+        path = shots / f"Screenshot_{taken:%Y%m%d-%H%M%S}.png"
+        screenshot(rng, title).save(path)
+        os.utime(path, (taken.timestamp(), taken.timestamp()))
+    for i, (top, bottom) in enumerate([("ONE MORE EPISODE", "THEY SAID"), ("MONDAY", "AGAIN"), ("I SAW", "THE FRIDGE OPEN")]):
+        taken = datetime(2026, 4, 6 + i * 6, 20, 45)
+        save(meme(cat, top, bottom), downloads / f"meme_{i + 1}.jpg", taken, size=1080)
+    # Downloaded twice: the same file under another name.
+    for photo in sorted(out.glob("IMG_202606*.jpg"))[:3]:
+        shutil.copy2(photo, downloads / f"{photo.stem} (1).jpg")
+
+    # A long history of clear choices, so the app can learn from it: posters go, landscapes stay.
+    greetings = ["Good morning!", "Happy Friday!", "Have a nice day", "Happy weekend!", "Good night"]
+    for i in range(45):
+        taken = datetime(2025, 7, 1, 8) + timedelta(hours=14 * i)
+        save(poster(rng, greetings[i % 5]), chats / f"IMG-{taken:%Y%m%d}-WA{i:04}.jpg", taken, size=1080)
+    for i in range(45):
+        taken = datetime(2025, 6, 1, 9) + timedelta(hours=14 * i)
+        draw, sky = SCENES[i % len(SCENES)]
+        save(draw(rng, sky), out / name(taken), taken, size=1200)
+    for i in range(10):
+        taken = datetime(2025, 5, 2, 10) + timedelta(days=2 * i)
+        if i % 2:
+            save(poster(rng, greetings[i % 5]), downloads / f"greeting_{i}.jpg", taken, size=1080)
+        else:
+            draw, sky = SCENES[(i * 5 + 1) % len(SCENES)]
+            save(draw(rng, sky), out / name(taken), taken, size=1200)
 
 
 def main(out):
@@ -238,7 +378,8 @@ def main(out):
             draw(rng, sky).save(still)
             video(still, out / f"VID_{taken:%Y%m%d_%H%M%S}.mp4", taken, 12)
             still.unlink()
-    print(f"{len(list(out.iterdir()))} files in {out}")
+    clutter(out, rng)
+    print(f"{sum(p.is_file() for p in out.rglob('*'))} files in {out}")
 
 
 if __name__ == "__main__":

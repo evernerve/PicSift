@@ -65,7 +65,25 @@ data class MediaItem(
      * right while recordings did not.
      */
     val orientationDegrees: Int = 0,
+    /** Where it lives, such as "Pictures/Screenshots/". Empty when MediaStore does not say. */
+    val folder: String = "",
+    /** Marked as a favourite in the phone's own gallery. */
+    val isFavorite: Boolean = false,
 ) {
+    /** Screenshots and screen recordings. */
+    val isScreenshot: Boolean
+        get() = folder.contains("screenshot", ignoreCase = true) ||
+            folder.contains("screen recording", ignoreCase = true) ||
+            folder.contains("screenrecord", ignoreCase = true) ||
+            displayName.startsWith("screenshot", ignoreCase = true) ||
+            displayName.startsWith("screen_recording", ignoreCase = true)
+
+    val isFromChat: Boolean
+        get() = CHAT_APPS.any { folder.contains(it, ignoreCase = true) }
+
+    /** True when the picture is stored on its side, so width and height trade places on screen. */
+    val isTurned: Boolean get() = orientationDegrees == 90 || orientationDegrees == 270
+
     /**
      * Displayed width/height, with rotation applied. Null when the dimensions are unknown or
      * nonsensical — common enough that callers must handle it rather than assume.
@@ -73,13 +91,18 @@ data class MediaItem(
     val aspectRatio: Float?
         get() {
             if (width <= 0 || height <= 0) return null
-            val quarterTurned = orientationDegrees == 90 || orientationDegrees == 270
-            return if (quarterTurned) {
+            return if (isTurned) {
                 height.toFloat() / width
             } else {
                 width.toFloat() / height
             }
         }
+
+    private companion object {
+        val CHAT_APPS = listOf(
+            "whatsapp", "messenger", "telegram", "signal", "viber", "threema", "wechat", "weixin", "discord",
+        )
+    }
 }
 
 /** A month's worth of items, plus the progress figures the month grid renders. */

@@ -1,5 +1,6 @@
 package com.evernerve.picsift.feature.months
 
+import com.evernerve.picsift.data.repository.ScanProgress
 import com.evernerve.picsift.domain.model.MediaFilter
 import com.evernerve.picsift.domain.model.MediaItem
 import com.evernerve.picsift.domain.model.MonthSort
@@ -40,6 +41,20 @@ data class DailyCard(
     val cover: MediaItem?,
 )
 
+/** What the background scan has to offer so far. */
+data class InsightCards(
+    val groups: Int,
+    /** What the groups would free if only the best shots stayed. */
+    val groupBytes: Long,
+    val groupCover: MediaItem?,
+    /** Every photo in the groups, group by group. */
+    val groupIds: List<Long>,
+    val pileItems: Int,
+    val pileBytes: Long,
+    val pileCover: MediaItem?,
+    val progress: ScanProgress,
+)
+
 data class MonthsUiState(
     val loading: Boolean = true,
     val cards: List<MonthCard> = emptyList(),
@@ -54,6 +69,7 @@ data class MonthsUiState(
     /** Null when there is none to show under the current filter. */
     val videos: VideosCard? = null,
     val daily: DailyCard? = null,
+    val insights: InsightCards? = null,
 ) {
     val visibleCards: List<MonthCard>
         get() = if (showCompleted) cards else cards.filterNot { it.isComplete }

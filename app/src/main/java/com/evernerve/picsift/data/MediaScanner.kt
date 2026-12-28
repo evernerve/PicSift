@@ -37,6 +37,8 @@ class MediaScanner(private val resolver: ContentResolver) {
             MediaStore.MediaColumns.WIDTH,
             MediaStore.MediaColumns.HEIGHT,
             MediaStore.MediaColumns.ORIENTATION,
+            MediaStore.MediaColumns.RELATIVE_PATH,
+            MediaStore.MediaColumns.IS_FAVORITE,
         )
 
         val selection = "${MediaStore.Files.FileColumns.MEDIA_TYPE} IN (?, ?)"
@@ -69,6 +71,9 @@ class MediaScanner(private val resolver: ContentResolver) {
             val heightCol = cursor.getColumnIndex(MediaStore.MediaColumns.HEIGHT)
             val orientationCol = cursor.getColumnIndex(MediaStore.MediaColumns.ORIENTATION)
 
+            val folderCol = cursor.getColumnIndex(MediaStore.MediaColumns.RELATIVE_PATH)
+            val favoriteCol = cursor.getColumnIndex(MediaStore.MediaColumns.IS_FAVORITE)
+
             while (cursor.moveToNext()) {
                 val mediaType = when (cursor.getInt(typeCol)) {
                     MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO -> MediaType.VIDEO
@@ -87,6 +92,8 @@ class MediaScanner(private val resolver: ContentResolver) {
                     width = cursor.longOrNull(widthCol)?.toInt() ?: 0,
                     height = cursor.longOrNull(heightCol)?.toInt() ?: 0,
                     orientationDegrees = cursor.longOrNull(orientationCol)?.toInt() ?: 0,
+                    folder = cursor.stringOrNull(folderCol) ?: "",
+                    isFavorite = cursor.longOrNull(favoriteCol) == 1L,
                 )
             }
         }

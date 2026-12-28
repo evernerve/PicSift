@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
@@ -39,6 +40,7 @@ import com.evernerve.picsift.core.designsystem.RoundButton
 import com.evernerve.picsift.core.designsystem.Spacing
 import com.evernerve.picsift.core.designsystem.pressable
 import com.evernerve.picsift.data.MediaScanner
+import com.evernerve.picsift.domain.ShotGroup
 import com.evernerve.picsift.domain.SweepState
 import com.evernerve.picsift.domain.model.Decision
 import com.evernerve.picsift.domain.model.EditKind
@@ -88,6 +90,7 @@ private fun Thumb(
     isCurrent: Boolean = false,
     dim: Boolean = false,
     onClick: (() -> Unit)? = null,
+    outline: Color = PicSiftColors.Paper,
 ) {
     val size by animateDpAsState(
         targetValue = if (isCurrent) 60.dp else 48.dp,
@@ -99,7 +102,7 @@ private fun Thumb(
         Modifier
             .then(if (onClick != null) Modifier.pressable(onClick) else Modifier)
             .size(size)
-            .then(if (isCurrent) Modifier.border(2.dp, PicSiftColors.Paper, shape).padding(4.dp) else Modifier),
+            .then(if (isCurrent) Modifier.border(2.dp, outline, shape).padding(4.dp) else Modifier),
     ) {
         AsyncImage(
             model = MediaScanner.uriFor(item).toString(),
@@ -133,6 +136,28 @@ private fun Thumb(
                 description = listOfNotNull(decision.word, edit?.label).joinToString(", "),
                 size = 18.dp,
                 modifier = Modifier.align(Alignment.TopEnd).padding(3.dp),
+            )
+        }
+    }
+}
+
+/** The shots of a group in place of the filmstrip. The ones that would stay are outlined. */
+@Composable
+fun GroupStrip(group: ShotGroup, onOpen: () -> Unit) {
+    val keep = group.keep
+    LazyRow(
+        modifier = Modifier.fillMaxWidth().height(StripHeight),
+        contentPadding = PaddingValues(horizontal = Spacing.lg),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        items(group.photos, key = { it.id }) { item ->
+            Thumb(
+                item = item,
+                isCurrent = item in keep,
+                dim = item !in keep,
+                onClick = onOpen,
+                outline = PicSiftColors.Keep,
             )
         }
     }

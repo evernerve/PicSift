@@ -1,38 +1,56 @@
 package com.evernerve.picsift.work
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
+import android.content.pm.ServiceInfo
+import android.media.MediaCodecList
 import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.SonicAudioProcessor
 import androidx.media3.common.Effect
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.Presentation
 import androidx.media3.effect.SpeedChangeEffect
 import androidx.media3.transformer.Composition
+import androidx.media3.transformer.DefaultEncoderFactory
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.Effects
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.Transformer
+import androidx.media3.transformer.VideoEncoderSettings
 import androidx.media3.common.MediaItem as ExoMediaItem
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.work.CoroutineWorker
 import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
+import androidx.work.ForegroundInfo
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.evernerve.picsift.PicSiftApp
+import com.evernerve.picsift.R
 import com.evernerve.picsift.domain.model.Decision
 import com.evernerve.picsift.domain.model.EditKind
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.coroutines.resume
+
+/** The videos a smaller copy is being made of, and those where it failed. */
+data class ShrinkJobs(val running: Set<Long>, val failed: Set<Long>)
 
 /**
  * Trims a video in the background and publishes the result.
@@ -67,19 +85,23 @@ class TrimExportWorker(
         val speed = inputData.getFloat(KEY_SPEED, 1f).coerceIn(0.25f, 8f)
         // 0 means "leave the resolution alone", which is also what an older job encodes.
         val targetHeight = inputData.getInt(KEY_TARGET_HEIGHT, 0)
+        // Only set when the point of the job is a smaller file. 0 leaves the choice to the encoder.
+        val bitrate = inputData.getInt(KEY_BITRATE, 0)
 
         if (sourceId <= 0L || startMs < 0L || endMs <= startMs) return Result.failure()
 
         val app = applicationContext as PicSiftApp
         val sourceDurationMs = inputData.getLong(KEY_DURATION_MS, 0L)
         val wasTrimmed = sourceDurationMs <= 0L || (endMs - startMs) < sourceDurationMs - 250L
-        val outputName = editedName(displayName, speed, wasTrimmed)
+        val outputName = editedName(displayName, speed, wasTrimmed, shrunk = bitrate > 0)
         val scratch = File(applicationContext.cacheDir, "trim_${sourceId}_${System.currentTimeMillis()}.mp4")
 
         try {
-            export(sourceUri, startMs, endMs, speed, targetHeight, scratch)
+            if (bitrate > 0) stayAwake()
+            export(sourceUri, startMs, endMs, speed, targetHeight, bitrate, scratch)
 
             if (!scratch.exists() || scratch.length() <= 0L) return Result.failure()
+            if (bitrate > 0 && scratch.length() >= sizeBytes) return Result.failure()
 
             val published = publish(
                 scratch = scratch,
@@ -103,6 +125,16 @@ class TrimExportWorker(
                 )
             }
 
+            if (bitrate > 0 && monthKey != null) {
+                // Shrinking a video is deciding to keep it, so the copy does not come up again.
+                app.container.decisions.recordRaw(
+                    mediaId = ContentUris.parseId(published),
+                    yearMonthKey = monthKey,
+                    decision = Decision.KEEP,
+                    sizeBytes = scratch.length(),
+                )
+            }
+
             app.container.media.invalidate()
 
             return Result.success(
@@ -112,6 +144,27 @@ class TrimExportWorker(
             return Result.failure()
         } finally {
             runCatching { if (scratch.exists()) scratch.delete() }
+        }
+    }
+
+    /**
+     * Makes this a foreground job, with a notification. A long video takes more than the ten minutes
+     * Android grants a background job, and would start over from zero each time.
+     */
+    private suspend fun stayAwake() {
+        NotificationManagerCompat.from(applicationContext).createNotificationChannel(
+            NotificationChannel(CHANNEL, "Smaller copies", NotificationManager.IMPORTANCE_LOW)
+        )
+        val notification = NotificationCompat.Builder(applicationContext, CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("Making a smaller copy")
+            .setProgress(0, 0, true)
+            .setOngoing(true)
+            .build()
+        try {
+            setForeground(ForegroundInfo(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC))
+        } catch (_: IllegalStateException) {
+            // Not allowed when the app has been left before the job began. Short videos do not need it.
         }
     }
 
@@ -128,6 +181,7 @@ class TrimExportWorker(
         endMs: Long,
         speed: Float,
         targetHeight: Int,
+        bitrate: Int,
         target: File,
     ) {
         withContext(Dispatchers.Main) {
@@ -143,11 +197,23 @@ class TrimExportWorker(
                     .build()
 
                 val transformer = Transformer.Builder(applicationContext)
+                    .apply {
+                        if (bitrate > 0) {
+                            setVideoMimeType(if (hasHevc) MimeTypes.VIDEO_H265 else MimeTypes.VIDEO_H264)
+                            setEncoderFactory(
+                                DefaultEncoderFactory.Builder(applicationContext)
+                                    .setRequestedVideoEncoderSettings(
+                                        VideoEncoderSettings.Builder().setBitrate(bitrate).build()
+                                    )
+                                    .build()
+                            )
+                        }
+                    }
                     // Writes an MP4 edit list instead of re-encoding — the difference between a
                     // near-instant, lossless trim and a full transcode of a 4K clip. It only
                     // survives a trim-only edit: both a speed change and a rescale rebuild every
                     // frame, so asking for the shortcut then would be misleading.
-                    .experimentalSetMp4EditListTrimEnabled(speed == 1f && targetHeight <= 0)
+                    .experimentalSetMp4EditListTrimEnabled(speed == 1f && targetHeight <= 0 && bitrate <= 0)
                     .addListener(object : Transformer.Listener {
                         override fun onCompleted(composition: Composition, result: ExportResult) {
                             if (continuation.isActive) continuation.resume(Unit)
@@ -233,9 +299,10 @@ class TrimExportWorker(
         }
 
     /** Named for what was actually done, so the file is identifiable in a gallery months later. */
-    private fun editedName(source: String, speed: Float, trimmed: Boolean): String {
+    private fun editedName(source: String, speed: Float, trimmed: Boolean, shrunk: Boolean): String {
         val base = source.substringBeforeLast('.', source)
         val suffix = when {
+            shrunk -> "small"
             trimmed && speed != 1f -> "trimmed_${formatSpeedTag(speed)}"
             speed != 1f -> formatSpeedTag(speed)
             else -> "trimmed"
@@ -268,7 +335,29 @@ class TrimExportWorker(
         private const val KEY_SPEED = "speed"
         private const val KEY_DURATION_MS = "durationMs"
         private const val KEY_TARGET_HEIGHT = "targetHeight"
+        private const val KEY_BITRATE = "bitrate"
+        private const val TAG_SHRINK = "picsift-shrink"
+        private const val CHANNEL = "shrink"
+        private const val NOTIFICATION_ID = 2
         const val KEY_OUTPUT_URI = "outputUri"
+
+        /** Whether this phone can write the newer codec, which needs a third less for the same picture. */
+        val hasHevc: Boolean by lazy {
+            MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.any { codec ->
+                codec.isEncoder && codec.supportedTypes.any { it.equals(MimeTypes.VIDEO_H265, ignoreCase = true) }
+            }
+        }
+
+        fun shrinkJobs(context: Context): Flow<ShrinkJobs> =
+            WorkManager.getInstance(context).getWorkInfosByTagFlow(TAG_SHRINK).map { jobs ->
+                fun ids(of: List<WorkInfo>) = of.flatMap { it.tags }
+                    .mapNotNull { it.removePrefix(SOURCE_TAG).toLongOrNull() }
+                    .toSet()
+                ShrinkJobs(
+                    running = ids(jobs.filter { !it.state.isFinished }),
+                    failed = ids(jobs.filter { it.state == WorkInfo.State.FAILED }),
+                )
+            }
 
         fun enqueue(
             context: Context,
@@ -284,6 +373,7 @@ class TrimExportWorker(
             speed: Float,
             durationMs: Long,
             targetHeight: Int,
+            bitrate: Int = 0,
         ) {
             val data: Data = workDataOf(
                 KEY_SOURCE_URI to sourceUri.toString(),
@@ -298,12 +388,14 @@ class TrimExportWorker(
                 KEY_SPEED to speed,
                 KEY_DURATION_MS to durationMs,
                 KEY_TARGET_HEIGHT to targetHeight,
+                KEY_BITRATE to bitrate,
             )
 
             val request = OneTimeWorkRequestBuilder<TrimExportWorker>()
                 .setInputData(data)
                 .addTag(TAG_TRIM)
                 .addTag(tagFor(sourceId))
+                .apply { if (bitrate > 0) addTag(TAG_SHRINK) }
                 .build()
 
             // Unique per source id: a double tap on Confirm must not queue the same export twice and
@@ -315,6 +407,8 @@ class TrimExportWorker(
             )
         }
 
-        fun tagFor(sourceId: Long) = "picsift-trim-$sourceId"
+        private const val SOURCE_TAG = "picsift-trim-"
+
+        fun tagFor(sourceId: Long) = "$SOURCE_TAG$sourceId"
     }
 }
