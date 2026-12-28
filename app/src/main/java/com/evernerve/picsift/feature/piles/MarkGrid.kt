@@ -45,7 +45,6 @@ import com.evernerve.picsift.core.designsystem.MainButton
 import com.evernerve.picsift.core.designsystem.Motion
 import com.evernerve.picsift.core.designsystem.PicSiftColors
 import com.evernerve.picsift.core.designsystem.PicSiftIcons
-import com.evernerve.picsift.core.designsystem.QuietButton
 import com.evernerve.picsift.core.designsystem.RoundButton
 import com.evernerve.picsift.core.designsystem.Spacing
 import com.evernerve.picsift.core.designsystem.formatBytes
@@ -155,12 +154,33 @@ fun CommitBar(
     onCommit: () -> Unit,
     lastResult: CommitResult?,
     onLeaveLeftovers: () -> Unit,
+    error: String? = null,
 ) {
     val haptics = rememberHaptics()
     Column(
         Modifier.padding(horizontal = Spacing.md, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        // Above the button and as the way on, because asking Android again rarely helps.
+        val refused = lastResult?.refused == true && !committing
+        val problem = (error ?: lastResult?.leftover).takeIf { !committing }
+        if (problem != null) {
+            Text(
+                problem,
+                style = MaterialTheme.typography.bodyLarge,
+                color = PicSiftColors.Paper,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(12.dp))
+        }
+        if (refused) {
+            MainButton(
+                if (going.size == 1) "Leave it and go on" else "Leave them and go on",
+                onLeaveLeftovers,
+                Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(Spacing.sm))
+        }
         MainButton(
             label = if (committing) {
                 "Moving to trash"
@@ -177,22 +197,14 @@ fun CommitBar(
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(12.dp))
-        val leftover = lastResult?.leftover
         Text(
             // Said plainly, because the difference between this and a permanent delete is the
             // single most reassuring fact about the app.
-            text = leftover ?: "Android asks once more, then keeps them for 30 days.",
+            text = "Android asks once more, then keeps them for 30 days.",
             style = MaterialTheme.typography.labelMedium,
-            color = if (leftover == null) PicSiftColors.OnSurfaceVariant else PicSiftColors.Delete,
+            color = PicSiftColors.OnSurfaceVariant,
             textAlign = TextAlign.Center,
         )
-        if (lastResult?.refused == true) {
-            QuietButton(
-                if (going.size == 1) "Leave it and go on" else "Leave them and go on",
-                onLeaveLeftovers,
-                color = PicSiftColors.Paper,
-            )
-        }
     }
 }
 

@@ -111,7 +111,7 @@ fun VideosScreen(
                 enter = expandVertically(Motion.quick()) + fadeIn(Motion.quick()),
                 exit = shrinkVertically(Motion.quick()) + fadeOut(Motion.quick()),
             ) {
-                CommitBar(state.toDelete, state.committing, onCommit, state.lastResult, onLeaveLeftovers)
+                CommitBar(state.toDelete, state.committing, onCommit, state.lastResult, onLeaveLeftovers, state.error)
             }
         }
 

@@ -86,6 +86,7 @@ import com.evernerve.picsift.work.CollageWorker
 import com.evernerve.picsift.work.ReminderWorker
 import com.evernerve.picsift.work.ScanWorker
 import com.evernerve.picsift.work.TrimExportWorker
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.YearMonth
 
@@ -428,6 +429,7 @@ private fun PicSiftRoot(dailyRequested: MutableState<Boolean>) {
                 container = container,
                 insets = insets,
                 onClose = { route = DAILY_ROUTE },
+                closeWhenDone = true,
             )
 
             shown.startsWith(REVIEW_SIMILAR_PREFIX) -> PileRoute(
@@ -789,6 +791,8 @@ private fun PileRoute(
     container: AppContainer,
     insets: PaddingValues,
     onClose: () -> Unit,
+    /** Goes back by itself once everything has left, or was left behind on purpose. */
+    closeWhenDone: Boolean = false,
 ) {
     val vm: PileViewModel = viewModel(
         key = "pile-${pile?.name ?: ids.joinToString()}",
@@ -798,6 +802,15 @@ private fun PileRoute(
     LaunchedEffect(vm) { vm.reload() }
     TrashConfirmation(vm.trashRun)
     BackHandler(onBack = onClose)
+    var leftBehind by remember { mutableStateOf(false) }
+    val done = !state.loading && state.marked.isEmpty() && (leftBehind || (state.lastResult?.trashed ?: 0) > 0)
+    LaunchedEffect(done) {
+        if (closeWhenDone && done) {
+            // Long enough to read how much was cleared.
+            delay(1_500)
+            onClose()
+        }
+    }
     PileScreen(
         title = pile?.label ?: "${state.marked.size} to delete",
         line = pile?.line ?: "A last look before they go.",
@@ -806,7 +819,10 @@ private fun PileRoute(
         onMarkAll = vm::markAll,
         onTakeBack = vm::takeBack,
         onCommit = vm::commit,
-        onLeaveLeftovers = vm::leaveLeftovers,
+        onLeaveLeftovers = {
+            leftBehind = true
+            vm.leaveLeftovers()
+        },
         onClose = onClose,
         insets = insets,
         doneLabel = "Go on".takeIf { pile == null },

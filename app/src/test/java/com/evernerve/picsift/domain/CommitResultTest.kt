@@ -23,6 +23,7 @@ class CommitResultTest {
         assertTrue(result.refused)
         assertEquals(1, result.keptBack)
         assertNotNull(result.leftover)
+        assertTrue("(in Snapchat)" in result.copy(stuckIn = listOf("Snapchat")).leftover!!)
     }
 
     @Test

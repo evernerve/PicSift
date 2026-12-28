@@ -446,10 +446,13 @@ def more():
     shot("more-asked", 1.5)
     tap(r"^Review \d+ to delete$", 3)
     shot("more-review")
-    to_trash()
-    shot("more-cleared")
-    tap("^Go on$", 4)
+    tap(r"^Move \d+ to trash", 3)
+    tap("(?i)^allow$", 5)
+    # It goes back by itself.
     find("^Done for today\\.$")
+    shot("more-cleared")
+    if any(re.match("Review", n[0]) for n in nodes()):
+        raise RuntimeError("there should be nothing left to review")
     tap(r"^Sift \d+ more$", 4)
     if position() != 1:
         raise RuntimeError(f"another ten should start: {[n[0] for n in nodes()]}")

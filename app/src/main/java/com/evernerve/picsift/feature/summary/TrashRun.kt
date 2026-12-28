@@ -6,6 +6,7 @@ import com.evernerve.picsift.data.repository.DecisionRepository
 import com.evernerve.picsift.data.repository.MediaRepository
 import com.evernerve.picsift.domain.model.MediaItem
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -99,7 +100,14 @@ class TrashRun(
     private fun finish() {
         scope.launch {
             try {
-                val trashed = trash.confirmTrashed(requested.map { it.id })
+                val ids = requested.map { it.id }
+                var trashed = trash.confirmTrashed(ids)
+                // Some phones may still be moving files when the question closes.
+                var checks = 0
+                while (allowed && trashed.size < ids.size && checks++ < 5) {
+                    delay(400)
+                    trashed = trash.confirmTrashed(ids)
+                }
                 decisions.markCommitted(trashed)
                 // The gallery cache no longer matches reality, so it has to be read again.
                 media.gallery(forceRefresh = true)
@@ -109,6 +117,7 @@ class TrashRun(
                         trashed = trashed.size,
                         bytes = requested.filter { it.id in trashed }.sumOf { it.sizeBytes },
                         allowed = allowed,
+                        stuckIn = requested.filter { it.id !in trashed }.map { it.folder.trimEnd('/') }.distinct().take(2),
                     )
                 )
             } catch (e: Exception) {
