@@ -30,6 +30,7 @@ class TrashRun(
     /** Batches still to be confirmed in this run. */
     private var queue: List<List<MediaItem>> = emptyList()
     private var requested: List<MediaItem> = emptyList()
+    private var allowed = false
 
     /**
      * The next system confirmation to show, or null when there is nothing pending.
@@ -45,6 +46,7 @@ class TrashRun(
     fun start(items: List<MediaItem>) {
         if (items.isEmpty() || _running.value) return
         requested = items
+        allowed = false
         queue = trash.batches(items)
         _running.value = true
         dispatchNext()
@@ -74,12 +76,24 @@ class TrashRun(
     /**
      * Called after each system dialog closes, whatever the result code.
      *
-     * The result code is deliberately not consulted. A cancelled dialog can still have trashed part
-     * of a batch, and the user can deselect items inside it, so the only trustworthy answer comes
-     * from asking MediaStore what is actually gone.
+     * [allowed] never decides what is gone. A cancelled dialog can still have trashed part of a
+     * batch, and Android reports success even for files it failed to move, so the only trustworthy
+     * answer comes from asking MediaStore. It only tells the two reasons for a leftover apart.
      */
-    fun onBatchResult() {
+    fun onBatchResult(allowed: Boolean) {
+        this.allowed = this.allowed || allowed
         if (queue.isNotEmpty()) dispatchNext() else finish()
+    }
+
+    /**
+     * Ends a run whose dialog is gone without an answer, which happens when something else, such as
+     * a notification, opened the app over it. Otherwise the button would stay switched off for good.
+     */
+    fun recover() {
+        if (!_running.value) return
+        queue = emptyList()
+        _pendingIntent.value = null
+        finish()
     }
 
     private fun finish() {
@@ -94,13 +108,13 @@ class TrashRun(
                         requested = requested.size,
                         trashed = trashed.size,
                         bytes = requested.filter { it.id in trashed }.sumOf { it.sizeBytes },
+                        allowed = allowed,
                     )
                 )
             } catch (e: Exception) {
                 onError("${e::class.java.simpleName}: ${e.message}")
             } finally {
                 _running.value = false
-                requested = emptyList()
             }
         }
     }

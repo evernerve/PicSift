@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.evernerve.picsift.core.designsystem.Corner
@@ -44,6 +45,7 @@ import com.evernerve.picsift.core.designsystem.MainButton
 import com.evernerve.picsift.core.designsystem.Motion
 import com.evernerve.picsift.core.designsystem.PicSiftColors
 import com.evernerve.picsift.core.designsystem.PicSiftIcons
+import com.evernerve.picsift.core.designsystem.QuietButton
 import com.evernerve.picsift.core.designsystem.RoundButton
 import com.evernerve.picsift.core.designsystem.Spacing
 import com.evernerve.picsift.core.designsystem.formatBytes
@@ -54,6 +56,7 @@ import com.evernerve.picsift.core.designsystem.takenAt
 import com.evernerve.picsift.data.MediaScanner
 import com.evernerve.picsift.domain.model.MediaItem
 import com.evernerve.picsift.domain.model.MediaType
+import com.evernerve.picsift.feature.summary.CommitResult
 import com.evernerve.picsift.feature.sweep.VideoPreview
 import com.evernerve.picsift.feature.sweep.rememberSweepPlayer
 
@@ -144,9 +147,15 @@ fun MarkTile(
     }
 }
 
-/** The button that hands everything marked to Android's trash. */
+/** The button that hands everything marked to Android's trash, and what became of the last try. */
 @Composable
-fun CommitBar(going: List<MediaItem>, committing: Boolean, onCommit: () -> Unit) {
+fun CommitBar(
+    going: List<MediaItem>,
+    committing: Boolean,
+    onCommit: () -> Unit,
+    lastResult: CommitResult?,
+    onLeaveLeftovers: () -> Unit,
+) {
     val haptics = rememberHaptics()
     Column(
         Modifier.padding(horizontal = Spacing.md, vertical = 12.dp),
@@ -168,11 +177,22 @@ fun CommitBar(going: List<MediaItem>, committing: Boolean, onCommit: () -> Unit)
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(12.dp))
+        val leftover = lastResult?.leftover
         Text(
-            text = "Android asks once more, then keeps them for 30 days.",
+            // Said plainly, because the difference between this and a permanent delete is the
+            // single most reassuring fact about the app.
+            text = leftover ?: "Android asks once more, then keeps them for 30 days.",
             style = MaterialTheme.typography.labelMedium,
-            color = PicSiftColors.OnSurfaceVariant,
+            color = if (leftover == null) PicSiftColors.OnSurfaceVariant else PicSiftColors.Delete,
+            textAlign = TextAlign.Center,
         )
+        if (lastResult?.refused == true) {
+            QuietButton(
+                if (going.size == 1) "Leave it and go on" else "Leave them and go on",
+                onLeaveLeftovers,
+                color = PicSiftColors.Paper,
+            )
+        }
     }
 }
 

@@ -9,7 +9,6 @@ data class SummaryUiState(
     val lastResult: CommitResult? = null,
     val error: String? = null,
 ) {
-    val totalBytes: Long get() = condemned.sumOf { it.sizeBytes }
     val isEmpty: Boolean get() = condemned.isEmpty()
 }
 
@@ -18,7 +17,19 @@ data class CommitResult(
     val trashed: Int,
     /** Size of what went to the trash. */
     val bytes: Long,
+    /** Whether Android's question was answered with yes. */
+    val allowed: Boolean,
 ) {
     val keptBack: Int get() = (requested - trashed).coerceAtLeast(0)
-    val partial: Boolean get() = keptBack > 0
+
+    /** Android was allowed to move them and did not. Asking again will not help. */
+    val refused: Boolean get() = allowed && keptBack > 0
+
+    /** What to say about the ones that are still there, or null when all of them left. */
+    val leftover: String? get() = when {
+        keptBack == 0 -> null
+        refused && keptBack == 1 -> "Android could not move one of them. You can delete it in your gallery app."
+        refused -> "Android could not move $keptBack of them. You can delete them in your gallery app."
+        else -> "Still here, because Android's question was not answered with Allow."
+    }
 }

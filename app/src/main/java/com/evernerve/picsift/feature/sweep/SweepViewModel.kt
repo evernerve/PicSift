@@ -199,6 +199,8 @@ class SweepViewModel(
      * view model outlives the screen, and the gallery or filter can change in between.
      */
     fun reload() {
+        // Everything is in the database by now, and a choice may have been taken back elsewhere.
+        optimistic.value = emptyMap()
         viewModelScope.launch {
             val gallery = media.gallery()
             months = gallery.monthOf

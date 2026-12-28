@@ -30,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.evernerve.picsift.core.designsystem.MainButton
 import com.evernerve.picsift.core.designsystem.Motion
 import com.evernerve.picsift.core.designsystem.PicSiftColors
 import com.evernerve.picsift.core.designsystem.PicSiftIcons
@@ -50,9 +51,12 @@ fun PileScreen(
     onMarkAll: (List<MediaItem>) -> Unit,
     onTakeBack: (List<MediaItem>) -> Unit,
     onCommit: () -> Unit,
+    onLeaveLeftovers: () -> Unit,
     onClose: () -> Unit,
     insets: PaddingValues,
     modifier: Modifier = Modifier,
+    /** The way on once everything has been dealt with, or null where the back button is enough. */
+    doneLabel: String? = null,
 ) {
     var closer by remember { mutableStateOf<MediaItem?>(null) }
 
@@ -101,8 +105,19 @@ fun PileScreen(
                 enter = expandVertically(Motion.quick()) + fadeIn(Motion.quick()),
                 exit = shrinkVertically(Motion.quick()) + fadeOut(Motion.quick()),
             ) {
-                CommitBar(state.toDelete, state.committing, onCommit)
+                CommitBar(state.toDelete, state.committing, onCommit, state.lastResult, onLeaveLeftovers)
             }
+        }
+        if (doneLabel != null && !state.loading && !state.committing && state.marked.isEmpty()) {
+            MainButton(
+                doneLabel,
+                onClose,
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(bottom = insets.calculateBottomPadding())
+                    .padding(horizontal = Spacing.md, vertical = 12.dp),
+            )
         }
         CloserLook(closer, onClose = { closer = null }, insets = insets)
     }

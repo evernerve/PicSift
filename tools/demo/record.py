@@ -433,6 +433,54 @@ def daily():
     shot("months-daily-done")
 
 
+def more():
+    """Today's ten all thrown away, reviewed and cleared, and then another ten."""
+    home()
+    tap("^(Today's \\d+|Done today)$", 4)
+    if any(re.match(r"Sift \d+ more$", n[0]) for n in nodes()):
+        tap(r"^Sift \d+ more$", 4)
+    for _ in range(14):
+        if any(n[0] == "Done for today." for n in nodes()):
+            break
+        tap("^Delete$", 1.5)
+    shot("more-asked", 1.5)
+    tap(r"^Review \d+ to delete$", 3)
+    shot("more-review")
+    to_trash()
+    shot("more-cleared")
+    tap("^Go on$", 4)
+    find("^Done for today\\.$")
+    tap(r"^Sift \d+ more$", 4)
+    if position() != 1:
+        raise RuntimeError(f"another ten should start: {[n[0] for n in nodes()]}")
+    shot("more-next")
+
+
+def refused():
+    """A photo that Android is allowed to move but cannot, because the file is locked."""
+    adb("root")
+    time.sleep(3)
+    adb("wait-for-device")
+    locked = "/data/media/0/" + sh("ls /sdcard/*/meme_2.jpg /sdcard/*/*/meme_2.jpg 2>/dev/null", check=False).split()[0].removeprefix("/sdcard/")
+    sh(f"chattr +i {locked}")
+    try:
+        home()
+        tap("^Quick piles$", 3)
+        tap("^Memes$", 3)
+        tap("^Mark all$", 2)
+        tap(r"^Move \d+ to trash", 3)
+        tap("(?i)^allow$", 5)
+        print("refused:", [n[0] for n in nodes()])
+        shot("refused")
+        find("^Android could not move one of them")
+        tap("^Leave it and go on$", 2)
+        if any(re.match(r"Move \d+ to trash", n[0]) for n in nodes()):
+            raise RuntimeError("the leftover should be out of the way")
+        shot("refused-left")
+    finally:
+        sh(f"chattr -i {locked}")
+
+
 def buttons():
     """The same decisions without a gesture: each button moves the card, undo brings it back."""
     home()
@@ -479,6 +527,40 @@ def to_trash():
 def similar():
     home()
     tap("^Similar shots$", 4)
+    shot("similar-groups")
+    print("groups:", [n[0] for n in nodes()])
+    # One group kept as it is, and taken back.
+    tap("^Keep all$", 2)
+    find(r"^All \d+ stay$")
+    shot("similar-kept")
+    tap("^Undo$", 2)
+    if any(re.match(r"All \d+ stay$", n[0]) for n in nodes()):
+        raise RuntimeError("the group should be open again")
+    # One group by itself: a photo looked at large and kept, then the rest with one swipe.
+    tap(r"^5 shots$", 3)
+    find("^Best of 5$")
+    tap("^Shot 3 of 5$", 2)
+    if any(n[0] == "Best of 5" for n in nodes()):
+        raise RuntimeError("the third shot should be on screen by itself")
+    shot("similar-picked")
+    tap("^Shot 1 of 5$", 2)
+    find("^Best of 5$")
+    tap("^Shot 3 of 5$", 2)
+    tap("^Keep$", 2)
+    find("^Best of 4$")
+    shot("similar-left")
+    tap("^Keep$", 3)
+    find("^2 kept, 3 to delete$")
+    shot("similar-sorted")
+    tap("^Undo$", 2)
+    find("^5 shots$")
+    # Opened again it starts from the beginning. Kept as a whole from the photo itself this time.
+    tap("^5 shots$", 3)
+    find("^Best of 5$")
+    tap("^Keep all$", 3)
+    find("^All 5 stay$")
+    tap("^Undo$", 2)
+    tap("^Sift all", 4)
     shot("similar")
     print("first group:", [n[0] for n in nodes()])
     held_drag("similar-swipe", 900, 1100)
@@ -610,7 +692,7 @@ def shrink():
 
 for title, fn in [("setup", setup), ("onboarding", onboarding), ("sweep", sweep), ("scan", scan),
                   ("trim", trim), ("collage", collage), ("buttons", buttons), ("privacy", privacy),
-                  ("videos", videos), ("daily", daily), ("piles", piles), ("search", search),
+                  ("videos", videos), ("daily", daily), ("more", more), ("refused", refused), ("piles", piles), ("search", search),
                   ("similar", similar), ("shrink", shrink), ("taste", taste), ("photo dates untouched", untouched)]:
     if not sys.argv[4:] or title in ("setup", "onboarding", "scan", "photo dates untouched", *sys.argv[4:]):
         step(title, fn)

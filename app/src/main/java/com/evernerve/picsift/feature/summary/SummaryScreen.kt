@@ -63,6 +63,7 @@ import com.evernerve.picsift.core.designsystem.rememberHaptics
 import com.evernerve.picsift.data.MediaScanner
 import com.evernerve.picsift.domain.model.MediaItem
 import com.evernerve.picsift.domain.model.MediaType
+import com.evernerve.picsift.feature.piles.CommitBar
 import kotlinx.coroutines.delay
 import java.time.YearMonth
 
@@ -80,6 +81,7 @@ fun SummaryScreen(
     onRescue: (MediaItem) -> Unit,
     onCondemn: (MediaItem) -> Unit,
     onCommit: () -> Unit,
+    onLeaveLeftovers: () -> Unit,
     onNextMonth: () -> Unit,
     onClose: () -> Unit,
     insets: PaddingValues,
@@ -166,7 +168,7 @@ fun SummaryScreen(
                             modifier = Modifier.align(Alignment.BottomCenter).padding(Spacing.md),
                         )
                     }
-                    CommitBar(state, onCommit)
+                    CommitBar(state.condemned, state.committing, onCommit, state.lastResult, onLeaveLeftovers)
                 }
             }
 
@@ -276,39 +278,6 @@ private fun Tile(item: MediaItem, onTap: () -> Unit, onHold: () -> Unit, modifie
                 color = PicSiftColors.Paper,
             )
         }
-    }
-}
-
-@Composable
-private fun CommitBar(state: SummaryUiState, onCommit: () -> Unit) {
-    val haptics = rememberHaptics()
-    Column(
-        Modifier.padding(horizontal = Spacing.md, vertical = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        MainButton(
-            label = if (state.committing) {
-                "Moving to trash"
-            } else {
-                "Move ${state.condemned.size} to trash  ·  ${formatBytes(state.totalBytes)}"
-            },
-            onClick = {
-                haptics.confirm()
-                onCommit()
-            },
-            icon = PicSiftIcons.Trash,
-            enabled = !state.committing,
-            color = PicSiftColors.Delete,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Spacer(Modifier.height(12.dp))
-        Text(
-            // Said plainly, because the difference between this and a permanent delete is the
-            // single most reassuring fact about the app.
-            text = "Android asks once more, then keeps them for 30 days.",
-            style = MaterialTheme.typography.labelMedium,
-            color = PicSiftColors.OnSurfaceVariant,
-        )
     }
 }
 

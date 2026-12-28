@@ -64,6 +64,20 @@ class DailyTest {
     }
 
     @Test
+    fun `each further round is another ten until nothing is left`() {
+        val months = mapOf(YearMonth.of(2024, 3) to items(1L..25L), YearMonth.of(2023, 7) to items(101L..112L))
+        val decided = mutableMapOf<Long, Decision>()
+        val rounds = generateSequence {
+            Daily.choose(months, decided, today, nowMs, round = decided.size)?.also { pick ->
+                pick.ids.forEach { decided[it] = Decision.KEEP }
+            }
+        }.toList()
+        assertEquals(37, rounds.sumOf { it.ids.size })
+        assertEquals(37, rounds.flatMap { it.ids }.toSet().size)
+        assertEquals(10, rounds.first().ids.size)
+    }
+
+    @Test
     fun `a photo put off for later can come up`() {
         val pick = choose(mapOf(YearMonth.of(2025, 5) to items(1L..3L)), mapOf(2L to Decision.SKIP))!!
         assertEquals(listOf(1L, 2L, 3L), pick.ids)

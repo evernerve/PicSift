@@ -23,6 +23,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.systemBars
@@ -52,6 +53,7 @@ import com.evernerve.picsift.data.MediaScanner
 import com.evernerve.picsift.data.repository.DecisionRepository
 import com.evernerve.picsift.domain.DailyPick
 import com.evernerve.picsift.domain.Pile
+import com.evernerve.picsift.domain.ShotGroup
 import com.evernerve.picsift.domain.SweepState
 import com.evernerve.picsift.domain.VideoExportPlan
 import com.evernerve.picsift.domain.model.Decision
@@ -68,6 +70,8 @@ import com.evernerve.picsift.feature.piles.PileViewModel
 import com.evernerve.picsift.feature.piles.PilesScreen
 import com.evernerve.picsift.feature.search.SearchScreen
 import com.evernerve.picsift.feature.search.SearchViewModel
+import com.evernerve.picsift.feature.similar.SimilarScreen
+import com.evernerve.picsift.feature.similar.SimilarViewModel
 import com.evernerve.picsift.feature.summary.SummaryScreen
 import com.evernerve.picsift.feature.summary.SummaryViewModel
 import com.evernerve.picsift.feature.summary.TrashRun
@@ -119,9 +123,9 @@ class MainActivity : ComponentActivity() {
  *
  * The library would buy route parsing, deep links and a back stack that this app does not have a use
  * for. A saved string, an AnimatedContent and a BackHandler are the whole requirement. Encoded
- * as `""`, `"daily"`, `"videos"`, `"piles"`, `"search"`, `"sweep:<monthKey>"`,
- * `"summary:<monthKey>"`, `"pile:<name>"`, or `"similar:"`, `"found:"` and `"review:"` with the ids of
- * what they show, and stored via rememberSaveable so a rotation or process death returns to the same
+ * as `""`, `"daily"`, `"videos"`, `"piles"`, `"search"`, `"similar"`, `"sweep:<monthKey>"`,
+ * `"summary:<monthKey>"`, `"pile:<name>"`, or `"group:"`, `"groups:"`, `"found:"`, `"review:"`,
+ * `"review-similar:"` and `"review-daily:"` with the ids of what they show, and stored via rememberSaveable so a rotation or process death returns to the same
  * screen.
  */
 private const val MONTHS_ROUTE = ""
@@ -129,10 +133,14 @@ private const val DAILY_ROUTE = "daily"
 private const val VIDEOS_ROUTE = "videos"
 private const val PILES_ROUTE = "piles"
 private const val SEARCH_ROUTE = "search"
+private const val SIMILAR_ROUTE = "similar"
 private const val PILE_PREFIX = "pile:"
-private const val SIMILAR_PREFIX = "similar:"
+private const val GROUP_PREFIX = "group:"
+private const val GROUPS_PREFIX = "groups:"
 private const val FOUND_PREFIX = "found:"
 private const val REVIEW_PREFIX = "review:"
+private const val REVIEW_SIMILAR_PREFIX = "review-similar:"
+private const val REVIEW_DAILY_PREFIX = "review-daily:"
 private const val SWEEP_PREFIX = "sweep:"
 private const val SUMMARY_PREFIX = "summary:"
 
@@ -262,7 +270,7 @@ private fun PicSiftRoot(dailyRequested: MutableState<Boolean>) {
             onOpenMonth = onOpenMonth,
             onOpenVideos = { route = VIDEOS_ROUTE },
             onOpenDaily = { route = DAILY_ROUTE },
-            onOpenSimilar = { route = SIMILAR_PREFIX + monthsState.insights?.groupIds.orEmpty().joinToString(",") },
+            onOpenSimilar = { route = SIMILAR_ROUTE },
             onOpenPiles = { route = PILES_ROUTE },
             onOpenSearch = { route = SEARCH_ROUTE },
             gridState = monthsGridState,
@@ -372,20 +380,53 @@ private fun PicSiftRoot(dailyRequested: MutableState<Boolean>) {
                 container = container,
                 insets = insets,
                 onRemindMe = { onSetReminder(ReminderWorker.DEFAULT_HOUR) }.takeIf { reminderHour == null },
-                onReview = { month -> route = SUMMARY_PREFIX + DecisionRepository.monthKey(month) },
-                onClose = { route = MONTHS_ROUTE },
-            )
-
-            shown.startsWith(SIMILAR_PREFIX) -> SelectionRoute(
-                title = "Similar shots",
-                ids = shown.removePrefix(SIMILAR_PREFIX).toIds(),
-                container = container,
-                insets = insets,
-                onReview = { route = REVIEW_PREFIX + it.joinToString(",") },
+                onReview = { route = REVIEW_DAILY_PREFIX + it.joinToString(",") },
                 onClose = {
                     monthsVm.load()
                     route = MONTHS_ROUTE
                 },
+            )
+
+            shown == SIMILAR_ROUTE -> SimilarRoute(
+                container = container,
+                insets = insets,
+                onSift = { groups ->
+                    route = (if (groups.size == 1) GROUP_PREFIX else GROUPS_PREFIX) +
+                        groups.flatMap { it.photos }.joinToString(",") { it.id.toString() }
+                },
+                onReview = { route = REVIEW_SIMILAR_PREFIX + it.joinToString(",") { item -> item.id.toString() } },
+                onClose = {
+                    monthsVm.load()
+                    route = MONTHS_ROUTE
+                },
+            )
+
+            shown.startsWith(GROUP_PREFIX) || shown.startsWith(GROUPS_PREFIX) -> SelectionRoute(
+                title = "Similar shots",
+                ids = shown.substringAfter(':').toIds(),
+                container = container,
+                insets = insets,
+                onReview = { route = REVIEW_SIMILAR_PREFIX + it.joinToString(",") },
+                onClose = { route = SIMILAR_ROUTE },
+                // One group is a single swipe. The overview shows what came of it.
+                closeWhenDone = shown.startsWith(GROUP_PREFIX),
+            )
+
+            // Back to the end of the round, where the next ten wait.
+            shown.startsWith(REVIEW_DAILY_PREFIX) -> PileRoute(
+                pile = null,
+                ids = shown.removePrefix(REVIEW_DAILY_PREFIX).toIds(),
+                container = container,
+                insets = insets,
+                onClose = { route = DAILY_ROUTE },
+            )
+
+            shown.startsWith(REVIEW_SIMILAR_PREFIX) -> PileRoute(
+                pile = null,
+                ids = shown.removePrefix(REVIEW_SIMILAR_PREFIX).toIds(),
+                container = container,
+                insets = insets,
+                onClose = { route = SIMILAR_ROUTE },
             )
 
             shown.startsWith(FOUND_PREFIX) -> SelectionRoute(
@@ -470,6 +511,7 @@ private fun SweepRoute(
     title: String? = null,
     /** With the ids that are marked to go. Used in place of [onReview] together with [title]. */
     onReviewMarked: (List<Long>) -> Unit = {},
+    onState: (SweepState) -> Unit = {},
 ) {
     val month = remember(monthKey) { parseMonthKey(monthKey) }
 
@@ -488,6 +530,7 @@ private fun SweepRoute(
     val context = LocalContext.current
 
     LaunchedEffect(vm) { vm.reload() }
+    LaunchedEffect(state) { onState(state) }
 
     BackHandler(onBack = onClose)
 
@@ -581,13 +624,13 @@ private fun SweepRoute(
     )
 }
 
-/** Today's handful: a normal sweep that stops after ten. */
+/** Today's handful: a normal sweep that stops after ten, and asks whether to go on. */
 @Composable
 private fun DailyRoute(
     container: AppContainer,
     insets: PaddingValues,
     onRemindMe: (() -> Unit)?,
-    onReview: (YearMonth?) -> Unit,
+    onReview: (List<Long>) -> Unit,
     onClose: () -> Unit,
 ) {
     val daily by container.daily.state.collectAsState()
@@ -607,21 +650,26 @@ private fun DailyRoute(
         container = container,
         insets = insets,
         nextMonth = null,
-        onReview = { onReview(month) },
+        onReview = {},
         onNextMonth = {},
         onClose = onClose,
         only = shown.ids,
         finished = { state, modifier ->
-            LaunchedEffect(Unit) { scope.launch { container.daily.finishToday() } }
+            LaunchedEffect(shown) { scope.launch { container.daily.finishToday() } }
+            // The last swipe may not have reached the list of the day yet.
+            val marked = (daily.marked + state.markedForDeletion.map { it.id }).distinct()
             SessionFinished(
                 headline = "Done for today.",
                 closeLabel = "See you tomorrow",
                 state = state,
-                onReview = { onReview(month) },
+                onReview = { onReview(marked) },
                 onClose = onClose,
                 modifier = modifier,
                 streak = daily.streak,
                 onRemindMe = onRemindMe,
+                moreLabel = "Sift ${daily.more} more".takeIf { daily.more > 0 },
+                onMore = { scope.launch { container.daily.another()?.let { pick = it } } },
+                toReview = marked.size,
             )
         },
     )
@@ -636,7 +684,11 @@ private fun SelectionRoute(
     insets: PaddingValues,
     onReview: (List<Long>) -> Unit,
     onClose: () -> Unit,
+    /** Goes back by itself after the last choice, without a word on how it went. */
+    closeWhenDone: Boolean = false,
 ) {
+    // What is on screen first can still be the end of an earlier visit.
+    var started by remember { mutableStateOf(false) }
     SweepRoute(
         monthKey = "",
         container = container,
@@ -648,17 +700,45 @@ private fun SelectionRoute(
         only = ids,
         title = title,
         onReviewMarked = onReview,
+        onState = { state ->
+            if (state.current != null) started = true else if (closeWhenDone && started) onClose()
+        },
         finished = { state, modifier ->
-            SessionFinished(
-                headline = "That was all of them.",
-                closeLabel = "Done",
-                state = state,
-                onReview = { onReview(state.markedForDeletion.map { it.id }) },
-                onClose = onClose,
-                modifier = modifier,
-            )
+            if (closeWhenDone) {
+                Spacer(modifier)
+            } else {
+                SessionFinished(
+                    headline = "That was all of them.",
+                    closeLabel = "Done",
+                    state = state,
+                    onReview = { onReview(state.markedForDeletion.map { it.id }) },
+                    onClose = onClose,
+                    modifier = modifier,
+                )
+            }
         },
     )
+}
+
+/** All groups of similar shots, to pick from. */
+@Composable
+private fun SimilarRoute(
+    container: AppContainer,
+    insets: PaddingValues,
+    onSift: (List<ShotGroup>) -> Unit,
+    onReview: (List<MediaItem>) -> Unit,
+    onClose: () -> Unit,
+) {
+    val vm: SimilarViewModel = viewModel(factory = SimilarViewModel.Factory(container))
+    val groups by vm.groups.collectAsState()
+    val progress by container.insights.progress.collectAsState()
+    LaunchedEffect(progress.done / 250, progress.running) { vm.reload() }
+    val leave = {
+        vm.forget()
+        onClose()
+    }
+    BackHandler(onBack = leave)
+    SimilarScreen(groups, progress, onSift, vm::keepAll, vm::takeBack, onReview, leave, insets)
 }
 
 @Composable
@@ -716,8 +796,10 @@ private fun PileRoute(
         onMarkAll = vm::markAll,
         onTakeBack = vm::takeBack,
         onCommit = vm::commit,
+        onLeaveLeftovers = vm::leaveLeftovers,
         onClose = onClose,
         insets = insets,
+        doneLabel = "Go on".takeIf { pile == null },
     )
 }
 
@@ -736,6 +818,7 @@ private fun VideosRoute(container: AppContainer, insets: PaddingValues, onClose:
         onKeep = vm::keep,
         onTakeBack = vm::takeBack,
         onCommit = vm::commit,
+        onLeaveLeftovers = vm::leaveLeftovers,
         onShrink = { item, option ->
             // Marks nothing yet. The worker marks the original once the copy exists.
             TrimExportWorker.enqueue(
@@ -772,7 +855,7 @@ private fun TrashConfirmation(run: TrashRun) {
     val trashLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartIntentSenderForResult(),
     ) {
-        run.onBatchResult()
+        run.onBatchResult(allowed = it.resultCode == Activity.RESULT_OK)
     }
 
     // A large month is split across several confirmations; each one appears here in turn.
@@ -815,6 +898,7 @@ private fun SummaryRoute(
         onRescue = vm::rescue,
         onCondemn = vm::condemn,
         onCommit = vm::beginCommit,
+        onLeaveLeftovers = vm::leaveLeftovers,
         onNextMonth = onNextMonth,
         onClose = onClose,
         insets = insets,

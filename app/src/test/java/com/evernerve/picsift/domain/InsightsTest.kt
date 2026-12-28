@@ -247,6 +247,55 @@ class GroupInSweepTest {
         assertEquals(SweepPhase.SKIPS, state.phase)
         assertEquals(group, state.group)
     }
+
+    @Test
+    fun `one put off by itself is not judged with the others`() {
+        val rest = state(1L to Decision.KEEP, 4L to Decision.SKIP)
+        assertEquals(listOf(3L, 2L), rest.group?.photos?.map { it.id })
+        val back = state(1L to Decision.KEEP, 5L to Decision.KEEP, 2L to Decision.DELETE, 3L to Decision.KEEP, 4L to Decision.SKIP)
+        assertNull(back.group)
+        assertEquals(4L, back.card?.id)
+    }
+}
+
+class SimilarGroupsTest {
+    private val first = ShotGroup(listOf(photo(1), photo(2), photo(3)), "")
+    private val second = ShotGroup(listOf(photo(4), photo(5)), "")
+    private val everything = (1L..9L).toSet()
+
+    @Test
+    fun `a decided group keeps its place, new ones go to the end`() {
+        // What has been decided is no longer found.
+        val third = ShotGroup(listOf(photo(6), photo(7)), "")
+        assertEquals(
+            listOf(first, second, third),
+            SimilarGroups.refresh(listOf(first, second), listOf(third, second), everything),
+        )
+    }
+
+    @Test
+    fun `what is left of a group that was begun does not show up twice`() {
+        val left = ShotGroup(listOf(photo(2), photo(3)), "")
+        assertEquals(listOf(first), SimilarGroups.refresh(listOf(first), listOf(left), everything))
+    }
+
+    @Test
+    fun `a group goes with its photos`() {
+        assertEquals(
+            listOf(listOf(1L, 3L)),
+            SimilarGroups.refresh(listOf(first, second), emptyList(), setOf(1L, 3L, 4L)).map { g -> g.photos.map { it.id } },
+        )
+    }
+
+    @Test
+    fun `a group is done when nothing in it is open or put off`() {
+        assertFalse(GroupChoice(first, mapOf(1L to Decision.KEEP, 2L to Decision.DELETE)).done)
+        assertFalse(GroupChoice(first, mapOf(1L to Decision.KEEP, 2L to Decision.DELETE, 3L to Decision.SKIP)).done)
+        val done = GroupChoice(first, mapOf(1L to Decision.KEEP, 2L to Decision.DELETE, 3L to Decision.KEEP))
+        assertTrue(done.done)
+        assertEquals(2, done.kept)
+        assertEquals(listOf(2L), done.toDelete.map { it.id })
+    }
 }
 
 class QuickPilesTest {

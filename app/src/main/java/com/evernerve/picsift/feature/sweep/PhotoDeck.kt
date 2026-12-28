@@ -75,6 +75,7 @@ fun PhotoDeck(
     /** The similar shots [current] stands for, or null when it is alone. */
     group: ShotGroup? = null,
     onOpenGroup: () -> Unit = {},
+    onKeepGroup: () -> Unit = {},
     /** Whether this is the kind of photo that usually goes. */
     usuallyBinned: Boolean = false,
 ) {
@@ -123,7 +124,7 @@ fun PhotoDeck(
                     videoControls = swipeEnabled,
                     behind = group?.photos?.drop(1)?.take(2).orEmpty(),
                 ) {
-                    if (group != null) GroupLabel(group, onOpenGroup)
+                    if (group != null) GroupLabel(group, onOpenGroup, onKeepGroup)
                     if (group == null && usuallyBinned) {
                         Tag(
                             PicSiftIcons.Sparkles,
@@ -206,7 +207,7 @@ private fun Photo(
 
 /** Says what a swipe to the right does with the whole group. A tap opens it. */
 @Composable
-private fun BoxScope.GroupLabel(group: ShotGroup, onOpen: () -> Unit) {
+private fun BoxScope.GroupLabel(group: ShotGroup, onOpen: () -> Unit, onKeepAll: () -> Unit) {
     Box(
         Modifier
             .fillMaxSize()
@@ -219,6 +220,20 @@ private fun BoxScope.GroupLabel(group: ShotGroup, onOpen: () -> Unit) {
             ),
     )
     Tag(PicSiftIcons.Images, "Best of ${group.photos.size}", PicSiftColors.Ink, PicSiftColors.Paper)
+    Box(
+        Modifier
+            .align(Alignment.TopEnd)
+            // The pill is as low as the one beside it, the area to hit is not.
+            .pressable(onClick = onKeepAll)
+            .padding(horizontal = 14.dp, vertical = 14.dp)
+            .height(34.dp)
+            .clip(CircleShape)
+            .background(PicSiftColors.Ink.copy(alpha = 0.72f))
+            .padding(horizontal = 14.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text("Keep all", style = MaterialTheme.typography.labelLarge, color = PicSiftColors.Paper, maxLines = 1)
+    }
     Column(Modifier.align(Alignment.BottomStart).padding(20.dp)) {
         Text(
             text = if (group.keep.size == 1) {

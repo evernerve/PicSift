@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,11 +23,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.evernerve.picsift.core.designsystem.MainButton
 import com.evernerve.picsift.core.designsystem.PicSiftColors
 import com.evernerve.picsift.core.designsystem.PicSiftIcons
+import com.evernerve.picsift.core.designsystem.QuietButton
 import com.evernerve.picsift.core.designsystem.RoundButton
 import com.evernerve.picsift.core.designsystem.Spacing
 import com.evernerve.picsift.core.designsystem.formatBytes
@@ -56,8 +59,19 @@ fun ChooseShots(
                 .fillMaxSize()
                 .padding(top = insets.calculateTopPadding(), bottom = insets.calculateBottomPadding()),
         ) {
-            Box(Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm)) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = Spacing.md, vertical = Spacing.sm),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 RoundButton(PicSiftIcons.Back, "Back to the group", onClose)
+                if (bin.isNotEmpty()) {
+                    QuietButton(
+                        "Select all to keep",
+                        { keep = group.photos.map { it.id }.toSet() },
+                        color = PicSiftColors.Paper,
+                    )
+                }
             }
             LazyVerticalGrid(
                 modifier = Modifier.weight(1f),

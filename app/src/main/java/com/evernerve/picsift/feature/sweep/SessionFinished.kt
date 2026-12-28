@@ -39,6 +39,11 @@ fun SessionFinished(
     streak: Int = 0,
     /** Null when there is no reminder to offer. */
     onRemindMe: (() -> Unit)? = null,
+    /** Asks whether to go on, as "Sift 10 more". Null when there is nothing left. */
+    moreLabel: String? = null,
+    onMore: () -> Unit = {},
+    /** How many are marked by now, when that is more than this round. */
+    toReview: Int? = null,
 ) {
     val condemned = state.markedForDeletion
     val kept = state.items.filter { state.decisionFor(it.id) == Decision.KEEP }
@@ -80,16 +85,21 @@ fun SessionFinished(
         Spacer(Modifier.height(Spacing.xl))
 
         val wide = Modifier.fillMaxWidth()
-        if (condemned.isNotEmpty()) {
+        val going = maxOf(condemned.size, toReview ?: 0)
+        if (moreLabel != null) {
+            MainButton(moreLabel, onMore, wide)
+            if (going > 0) {
+                Spacer(Modifier.height(Spacing.xs))
+                QuietButton("Review $going to delete", onReview, color = PicSiftColors.Delete)
+            }
+        } else if (going > 0) {
             MainButton("Review and delete", onReview, wide)
         } else {
             MainButton(closeLabel, onClose, wide)
         }
         Spacer(Modifier.height(Spacing.xs))
-        when {
-            onRemindMe != null -> QuietButton("Remind me every day", onRemindMe, color = PicSiftColors.Paper)
-            condemned.isNotEmpty() -> QuietButton(closeLabel, onClose)
-        }
+        if (onRemindMe != null) QuietButton("Remind me every day", onRemindMe, color = PicSiftColors.Paper)
+        if (moreLabel != null || going > 0) QuietButton(closeLabel, onClose)
         Spacer(Modifier.height(Spacing.sm))
     }
 }

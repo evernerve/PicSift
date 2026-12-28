@@ -27,12 +27,15 @@ object Daily {
      * near-identical shots can be compared.
      *
      * Seeded with the date, so the same day always gives the same answer.
+     *
+     * @param round 0 for the ten of the day, and another number for each ten asked for after that.
      */
     fun choose(
         months: Map<YearMonth?, List<MediaItem>>,
         decisions: Map<Long, Decision>,
         today: LocalDate,
         nowMs: Long,
+        round: Int = 0,
     ): DailyPick? {
         val open = months
             .mapValues { (_, items) -> open(items, decisions) }
@@ -41,7 +44,7 @@ object Daily {
 
         val full = open.filter { (month, items) -> month != null && items.size >= COUNT }.keys.toList()
         val yearsAgo = full.filter { it!!.monthValue == today.monthValue && it.year < today.year }
-        val random = Random(today.toEpochDay())
+        val random = Random(today.toEpochDay() + round * 1_000_000L)
         val month = when {
             yearsAgo.isNotEmpty() -> yearsAgo.random(random)
             full.isNotEmpty() -> full.random(random)

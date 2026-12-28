@@ -48,7 +48,6 @@ data class InsightCards(
     val groupBytes: Long,
     val groupCover: MediaItem?,
     /** Every photo in the groups, group by group. */
-    val groupIds: List<Long>,
     val pileItems: Int,
     val pileBytes: Long,
     val pileCover: MediaItem?,

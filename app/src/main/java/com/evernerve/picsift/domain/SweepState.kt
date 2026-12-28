@@ -86,12 +86,17 @@ data class SweepState(
     /** What is on top of the deck: the best of the group, or the item itself. */
     val card: MediaItem? = group?.best ?: current
 
-    /** What is left to decide in the group of [item]. One photo alone is not a group any more. */
+    /**
+     * What is left to decide in the group of [item]. One photo alone is not a group any more, and one
+     * that was put off by itself is not judged along with the others.
+     */
     private fun openGroup(item: MediaItem): ShotGroup? {
         val whole = groupById[item.id] ?: return null
-        val open = whole.photos.filter { decisions[it.id] == null || decisions[it.id] == Decision.SKIP }
+        val own = decisions[item.id]
+        if (own == Decision.KEEP || own == Decision.DELETE) return null
+        val open = whole.photos.filter { decisions[it.id] == own }
         return when {
-            item !in open || open.size < 2 -> null
+            open.size < 2 -> null
             open.size == whole.photos.size -> whole
             else -> ShotGroup(open, "Best of what is left")
         }?.takeIf { it.bin.isNotEmpty() }

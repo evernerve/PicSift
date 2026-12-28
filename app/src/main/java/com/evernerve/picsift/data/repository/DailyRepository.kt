@@ -19,6 +19,10 @@ data class DailyState(
     val doneToday: Boolean = false,
     /** Days in a row up to today, or up to yesterday while today is still open. */
     val streak: Int = 0,
+    /** How many a further round would have. 0 when everything has been decided. */
+    val more: Int = 0,
+    /** Everything marked to go in today's rounds that is still on the phone. */
+    val marked: List<Long> = emptyList(),
 )
 
 /** Today's handful, chosen once a day and then remembered, so leaving and coming back resumes it. */
@@ -28,6 +32,9 @@ class DailyRepository(
     private val decisions: DecisionRepository,
 ) {
     private val mutex = Mutex()
+
+    /** What was shown in the rounds since the app was started. */
+    private val seen = LinkedHashSet<Long>()
     private val _state = MutableStateFlow(DailyState())
     val state: StateFlow<DailyState> = _state
 
@@ -43,12 +50,32 @@ class DailyRepository(
         val pick = prefs.dailyPick(today)?.takeIf { lastDone == today || left(it) > 0 }
             ?: Daily.choose(months, decided, today, nowMs = System.currentTimeMillis())
                 ?.also { prefs.saveDailyPick(today, it) }
+        pick?.let { seen += it.ids }
+        val present = media.gallery().monthOf.keys
         DailyState(
             pick = pick,
             left = pick?.let(::left) ?: 0,
             doneToday = lastDone == today,
             streak = if (lastDone == today || lastDone == today.minusDays(1)) prefs.dailyStreak else 0,
+            more = Daily.choose(months, decided, today, nowMs = System.currentTimeMillis(), round = decided.size)
+                ?.ids?.size ?: 0,
+            marked = seen.filter { decided[it] == Decision.DELETE && it in present },
         ).also { _state.value = it }
+    }
+
+    /** Chooses another handful, for someone who is not done yet. Null when nothing is left. */
+    suspend fun another(): DailyPick? {
+        val today = LocalDate.now()
+        val decided = decisions.decisionsByMonth().first().values.fold(emptyMap<Long, Decision>()) { all, month -> all + month }
+        Daily.choose(
+            media.gallery().monthsInOrder,
+            decided,
+            today,
+            nowMs = System.currentTimeMillis(),
+            // Every round has more decided than the one before.
+            round = decided.size,
+        )?.let { prefs.saveDailyPick(today, it) } ?: return null
+        return refresh().pick
     }
 
     suspend fun finishToday() {

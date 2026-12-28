@@ -69,6 +69,7 @@ fun VideosScreen(
     onKeep: (MediaItem) -> Unit,
     onTakeBack: (Long) -> Unit,
     onCommit: () -> Unit,
+    onLeaveLeftovers: () -> Unit,
     onShrink: (MediaItem, ShrinkOption) -> Unit,
     onClose: () -> Unit,
     insets: PaddingValues,
@@ -110,7 +111,7 @@ fun VideosScreen(
                 enter = expandVertically(Motion.quick()) + fadeIn(Motion.quick()),
                 exit = shrinkVertically(Motion.quick()) + fadeOut(Motion.quick()),
             ) {
-                CommitBar(state.toDelete, state.committing, onCommit)
+                CommitBar(state.toDelete, state.committing, onCommit, state.lastResult, onLeaveLeftovers)
             }
         }
 

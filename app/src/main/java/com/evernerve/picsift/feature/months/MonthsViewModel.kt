@@ -96,7 +96,6 @@ class MonthsViewModel(
             groups = groups.size,
             groupBytes = groups.sumOf { group -> group.bin.sumOf { it.sizeBytes } },
             groupCover = groups.firstOrNull()?.best,
-            groupIds = groups.flatMap { group -> group.photos.map { it.id } },
             pileItems = piles.size,
             pileBytes = piles.sumOf { it.sizeBytes },
             pileCover = piles.firstOrNull(),

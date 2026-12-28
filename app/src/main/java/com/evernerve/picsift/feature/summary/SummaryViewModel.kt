@@ -65,9 +65,10 @@ class SummaryViewModel(
 
     /** Reads the month afresh each time the screen is opened; this view model outlives it. */
     fun reload() {
-        if (trashRun.running.value) return
         lastResult.value = null
         error.value = null
+        // Only a dialog that never answered can still be running when the screen opens.
+        trashRun.recover()
         viewModelScope.launch {
             monthItems.value = media.gallery().itemsFor(month)
         }
@@ -80,6 +81,15 @@ class SummaryViewModel(
     /** Takes a rescue back: the item returns to the pile. */
     fun condemn(item: MediaItem) {
         viewModelScope.launch { decisions.record(item, month, Decision.DELETE) }
+    }
+
+    /** Keeps what Android would not move, so the month can be finished. */
+    fun leaveLeftovers() {
+        val items = state.value.condemned
+        viewModelScope.launch {
+            decisions.recordTogether(items.map { Triple(it, month, Decision.KEEP) })
+            if (lastResult.value?.trashed == 0) lastResult.value = null
+        }
     }
 
     /** Sends the pile to the trash. */

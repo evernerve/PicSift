@@ -52,6 +52,7 @@ import com.evernerve.picsift.core.designsystem.Spacing
 import com.evernerve.picsift.core.designsystem.formatBytes
 import com.evernerve.picsift.core.designsystem.formatDuration
 import com.evernerve.picsift.core.designsystem.monthAndYear
+import com.evernerve.picsift.core.designsystem.rememberHaptics
 import com.evernerve.picsift.core.designsystem.resolutionLabel
 import com.evernerve.picsift.core.designsystem.takenAt
 import com.evernerve.picsift.domain.ShotGroup
@@ -103,12 +104,18 @@ fun SweepScreen(
     var command by remember { mutableStateOf<SwipeCommand?>(null) }
     var trimming by remember { mutableStateOf(false) }
     var zooming by remember { mutableStateOf(false) }
+    val haptics = rememberHaptics()
     // The decisions as they were before an undo, so the photo can come back from the side it left.
     var beforeUndo by remember { mutableStateOf<Map<Long, Decision>>(emptyMap()) }
     // The group as it was when it was opened, so nothing moves under the finger.
     var choosing by remember { mutableStateOf<ShotGroup?>(null) }
-    val current = state.card
-    val group = state.group
+    // Similar shots waiting to be judged together, and the one of them picked from the strip to be
+    // looked at, and judged, by itself.
+    val shots = state.group
+    var pickedId by remember(shots) { mutableStateOf<Long?>(null) }
+    val picked = shots?.photos?.firstOrNull { it.id == pickedId && it != shots.best }
+    val group = shots.takeIf { picked == null }
+    val current = picked ?: state.card
     val player = rememberSweepPlayer()
 
     // Release the decoder as soon as the top card is not a video: some devices allow only a handful
@@ -135,6 +142,9 @@ fun SweepScreen(
         trimming = false
         onCloseTrim()
     }
+
+    // And from a picked photo back to its group.
+    BackHandler(enabled = picked != null && !trimming) { pickedId = null }
 
     val undo = {
         beforeUndo = state.decisions
@@ -182,7 +192,7 @@ fun SweepScreen(
                 // Not read yet. It takes a moment, so there is nothing to say about it.
                 state === SweepState.Empty -> Unit
 
-                state.totalCount == 0 -> Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
+                state.totalCount == 0 && finished == null -> Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
                     Text(
                         "This month is empty.",
                         style = MaterialTheme.typography.headlineSmall,
@@ -209,7 +219,7 @@ fun SweepScreen(
                         PhotoDeck(
                             current = current,
                             // Three deep, so the photos after the next are decoded in time as well.
-                            upcoming = state.upcoming(3),
+                            upcoming = if (picked != null) listOf(shots.best) + state.upcoming(2) else state.upcoming(3),
                             player = player,
                             swipeEnabled = !trimming,
                             intent = intent,
@@ -235,6 +245,11 @@ fun SweepScreen(
                             onZoomChange = { zooming = it },
                             group = group,
                             onOpenGroup = { choosing = group },
+                            onKeepGroup = {
+                                haptics.confirm()
+                                beforeUndo = emptyMap()
+                                group?.let { onDecideGroup(it.photos, it.photos.map { shot -> shot.id }.toSet()) }
+                            },
                             usuallyBinned = likelyFirst && (state.chances?.get(current.id) ?: 0f) >= Taste.USUALLY,
                             modifier = Modifier
                                 .fillMaxSize()
@@ -247,8 +262,9 @@ fun SweepScreen(
                         Controls(
                             state = state,
                             current = current,
-                            group = group,
-                            onChoose = { choosing = group },
+                            shots = shots,
+                            onShow = { pickedId = it.id },
+                            onChoose = { choosing = shots },
                             privacy = privacy,
                             intent = intent,
                             collage = collage,
@@ -385,7 +401,9 @@ private fun TopBar(
 private fun ColumnScope.Controls(
     state: SweepState,
     current: MediaItem,
-    group: ShotGroup?,
+    /** The group [current] is from, whether it stands for it or was picked out of it. */
+    shots: ShotGroup?,
+    onShow: (MediaItem) -> Unit,
     onChoose: () -> Unit,
     privacy: Boolean,
     intent: SwipeIntent,
@@ -405,7 +423,7 @@ private fun ColumnScope.Controls(
             // photo itself is unreadable at 8% brightness; a date is not. The line stays, empty, so
             // the photo does not change size.
             text = when {
-                group != null -> "Up to decide later. Tap to choose yourself."
+                shots != null && current == shots.best -> "Tap a small one to see it large."
                 privacy -> ""
                 else -> current.details()
             },
@@ -425,11 +443,11 @@ private fun ColumnScope.Controls(
             onUndo = onUndo,
             onTrim = onTrim,
             onCollage = onToggleCollage,
-            onChoose = onChoose.takeIf { group != null },
+            onChoose = onChoose.takeIf { shots != null },
         )
         Spacer(Modifier.height(20.dp))
-        if (group != null) {
-            GroupStrip(group, onChoose)
+        if (shots != null) {
+            GroupStrip(shots, current, onShow)
         } else if (collage.isEmpty()) {
             Filmstrip(state, current, onFocus)
         } else {

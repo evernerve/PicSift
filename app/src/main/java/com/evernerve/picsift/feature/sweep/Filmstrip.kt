@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -91,6 +92,8 @@ private fun Thumb(
     dim: Boolean = false,
     onClick: (() -> Unit)? = null,
     outline: Color = PicSiftColors.Paper,
+    outlined: Boolean = isCurrent,
+    description: String? = null,
 ) {
     val size by animateDpAsState(
         targetValue = if (isCurrent) 60.dp else 48.dp,
@@ -102,15 +105,15 @@ private fun Thumb(
         Modifier
             .then(if (onClick != null) Modifier.pressable(onClick) else Modifier)
             .size(size)
-            .then(if (isCurrent) Modifier.border(2.dp, outline, shape).padding(4.dp) else Modifier),
+            .then(if (outlined) Modifier.border(2.dp, outline, shape).padding(4.dp) else Modifier),
     ) {
         AsyncImage(
             model = MediaScanner.uriFor(item).toString(),
-            contentDescription = null,
+            contentDescription = description,
             contentScale = ContentScale.Crop,
             modifier = Modifier
                 .fillMaxSize()
-                .clip(if (isCurrent) RoundedCornerShape(11.dp) else shape)
+                .clip(if (outlined) RoundedCornerShape(11.dp) else shape)
                 .background(PicSiftColors.SurfaceContainer)
                 .alpha(if (dim) 0.45f else 1f),
         )
@@ -141,9 +144,12 @@ private fun Thumb(
     }
 }
 
-/** The shots of a group in place of the filmstrip. The ones that would stay are outlined. */
+/**
+ * The shots of a group in place of the filmstrip. The ones that would stay are outlined, and a tap
+ * shows one large.
+ */
 @Composable
-fun GroupStrip(group: ShotGroup, onOpen: () -> Unit) {
+fun GroupStrip(group: ShotGroup, shown: MediaItem, onShow: (MediaItem) -> Unit) {
     val keep = group.keep
     LazyRow(
         modifier = Modifier.fillMaxWidth().height(StripHeight),
@@ -151,13 +157,15 @@ fun GroupStrip(group: ShotGroup, onOpen: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        items(group.photos, key = { it.id }) { item ->
+        itemsIndexed(group.photos, key = { _, item -> item.id }) { index, item ->
             Thumb(
                 item = item,
-                isCurrent = item in keep,
-                dim = item !in keep,
-                onClick = onOpen,
-                outline = PicSiftColors.Keep,
+                isCurrent = item.id == shown.id,
+                outlined = item.id == shown.id || item in keep,
+                dim = item.id != shown.id && item !in keep,
+                onClick = { onShow(item) },
+                outline = if (item in keep) PicSiftColors.Keep else PicSiftColors.Paper,
+                description = "Shot ${index + 1} of ${group.photos.size}",
             )
         }
     }

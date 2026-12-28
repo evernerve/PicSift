@@ -67,8 +67,9 @@ happen — and it goes to Android's own recycle bin, recoverable for 30 days, no
 </picture>
 
 **Similar shots, one swipe.** Five tries at the same moment arrive as one card. PicSift puts the
-sharpest one with open eyes on top and one swipe keeps it and bins the rest. Tap the card to see all of
-them side by side and choose yourself.
+sharpest one with open eyes on top and one swipe keeps it and bins the rest. See all groups at a glance and
+pick the one to sift, tap a small picture to look at it large and judge it by itself, or keep a whole group
+as it is.
 
 **Quick piles.** Screenshots, exact copies, blurry and dark photos, receipts, memes, and whatever your
 chat apps saved, each in its own pile. Mark a whole pile, or tap what can go.

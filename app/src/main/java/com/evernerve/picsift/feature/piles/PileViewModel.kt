@@ -89,9 +89,10 @@ class PileViewModel(
 
     /** Reads the pile afresh each time the screen is opened; this view model outlives it. */
     fun reload() {
-        if (trashRun.running.value) return
         lastResult.value = null
         error.value = null
+        // Only a dialog that never answered can still be running when the screen opens.
+        trashRun.recover()
         viewModelScope.launch { read() }
     }
 
@@ -115,6 +116,15 @@ class PileViewModel(
 
     fun takeBack(items: List<MediaItem>) {
         viewModelScope.launch { items.forEach { decisions.forget(it.id) } }
+    }
+
+    /** Keeps what Android would not move, so it does not stand in the way. */
+    fun leaveLeftovers() {
+        val items = state.value.toDelete
+        viewModelScope.launch {
+            decisions.recordTogether(items.map { Triple(it, months[it.id], Decision.KEEP) })
+            if (lastResult.value?.trashed == 0) lastResult.value = null
+        }
     }
 
     fun commit() {
