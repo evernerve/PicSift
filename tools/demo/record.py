@@ -21,6 +21,7 @@ ACTIVITY = f"{PKG}/com.evernerve.picsift.MainActivity"
 GALLERY, OUT, APK = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
 OUT.mkdir(parents=True, exist_ok=True)
 failures = []
+before = {}
 
 
 def adb(*args, check=True, binary=False):
@@ -105,6 +106,31 @@ def taken_month(pattern):
     return time.strftime("%Y-%m", time.gmtime(int(re.search(r"datetaken=(\d+)", row)[1]) / 1000))
 
 
+def library():
+    """Every photo and video as Android's media library lists it: id -> (name, added, modified, taken)."""
+    rows = sh("content query --uri content://media/external/file --projection _id:_display_name:date_added:date_modified:datetaken "
+              "--where 'media_type IN (1,3)'")
+    return {int(m[1]): m.groups()[1:] for m in re.finditer(
+        r"_id=(\d+), _display_name=(.*?), date_added=(\w+), date_modified=(\w+), datetaken=(\w+)", rows)}
+
+
+def untouched():
+    """Other apps sort by these dates, so using PicSift must not change them for any photo already there."""
+    now = library()
+    gone = sorted(set(before) - set(now))
+    changed = {i: (before[i], now[i]) for i in before if i in now and before[i] != now[i]}
+    print("LIBRARY before:", len(before), "after:", len(now), "in trash:", len(gone), "changed:", changed)
+    for i in sorted(set(now) - set(before)):
+        print("LIBRARY new:", now[i])
+    # Bringing a photo back from the trash should not move it either.
+    for i in gone:
+        sh(f"content update --uri content://media/external/file/{i} --bind is_trashed:i:0", check=False)
+    back = library()
+    print("LIBRARY restored:", [(before[i], back.get(i)) for i in gone])
+    if changed:
+        raise RuntimeError(f"dates changed for {len(changed)} files")
+
+
 def shot(name, wait=0.8):
     time.sleep(wait)
     (OUT / f"{name}.png").write_bytes(adb("exec-out", "screencap", "-p", binary=True))
@@ -149,6 +175,9 @@ def setup():
     for f in sorted(GALLERY.iterdir()):
         adb("push", str(f), f"/sdcard/DCIM/Camera/{f.name}")
     sh("content call --uri content://media --method scan_volume --arg external_primary")
+    global before
+    before = library()
+    print("LIBRARY at start:", len(before), next(iter(before.values()), None))
     sh("settings put global sysui_demo_allowed 1")
     demo = "am broadcast -a com.android.systemui.demo -e command "
     sh(demo + "enter")
@@ -315,8 +344,8 @@ def privacy():
 
 
 for title, fn in [("setup", setup), ("onboarding", onboarding), ("sweep and review", sweep),
-                  ("trim", trim), ("collage", collage), ("buttons", buttons), ("privacy mode", privacy)]:
-    if not sys.argv[4:] or title in ("setup", "onboarding", *sys.argv[4:]):
+                  ("trim", trim), ("collage", collage), ("buttons", buttons), ("privacy mode", privacy), ("photo dates untouched", untouched)]:
+    if not sys.argv[4:] or title in ("setup", "onboarding", "photo dates untouched", *sys.argv[4:]):
         step(title, fn)
 
 (OUT / "report.txt").write_text("\n".join(failures) or "all steps passed")
