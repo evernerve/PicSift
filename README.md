@@ -66,13 +66,27 @@ happen — and it goes to Android's own recycle bin, recoverable for 30 days, no
   <img src="docs/media/life-light.png" width="100%" alt="Life of a photo: gallery, marked, in review, Android asks, trash. Undo, tap to keep, deny and restore lead back.">
 </picture>
 
+**Similar shots, one swipe.** Five tries at the same moment arrive as one card. PicSift puts the
+sharpest one with open eyes on top and one swipe keeps it and bins the rest. Tap the card to see all of
+them side by side and choose yourself.
+
+**Quick piles.** Screenshots, exact copies, blurry and dark photos, receipts, memes, and whatever your
+chat apps saved, each in its own pile. Mark a whole pile, or tap what can go.
+
+**Search to clean.** Type *sunset by the sea*, or *coffee*, and sweep what turns up. No tags needed, the
+app looks at the pictures. In English for now.
+
+**It learns what you usually bin.** Once you have kept and binned at least forty each, a month can start with
+the photos you are likely to delete. If your choices show no pattern, it says nothing.
+
 **Ten a day.** If a whole month is still too much, *Today's 10* picks ten neighbours from one month,
 preferably the same month in an earlier year. Turn on the daily reminder and PicSift asks once a day,
 at the time you choose. It stays quiet when you have already done your ten.
 
 **Big videos first.** A handful of videos usually holds most of the space. *Big videos* lists all of
 them, largest first, with length and size. Tap what can go, or hold one to watch it and decide from
-there, one after the other.
+there, one after the other. If a video is worth keeping but not worth its size, keep a smaller copy: you
+see the expected size first, and the original waits in the review.
 
 **Videos play while you sweep.** They autoplay muted and loop, with a timeline you can drag, double
 speed for the long ones, and sound one tap away. Trim one
@@ -112,6 +126,13 @@ notifications only if you turn on the daily reminder.
 Deleting goes through Android's own confirmation dialog, so the system asks you before anything
 moves — PicSift can't delete behind your back even if it wanted to.
 
+### The models stay on the phone too
+
+Similar shots, piles, search and closed eyes rely on small models that ship inside the app, which is why
+the download is about 40 MB. They look at new photos in the background, a thumbnail at a time, and what
+they find out is stored on the phone. They only ever suggest: nothing is marked until you swipe or tap,
+and favourites are never suggested for deletion.
+
 ## Requirements
 
 **Android 11 (API 30) or newer.** That's the floor for the system trash API, which is what makes
@@ -142,18 +163,19 @@ than failing.
 ## How it's built
 
 Kotlin · Jetpack Compose · Material 3 Expressive · Room · Coil 3 · Media3 (ExoPlayer + Transformer) ·
-WorkManager
+WorkManager · LiteRT
 
-A single module, no dependency-injection framework (there are three injectable objects; a
-fifteen-line container does the job), and a domain layer with no `android.*` imports so the logic
+A single module, no dependency-injection framework (there are a handful of shared objects; a
+small container does the job), and a domain layer with no `android.*` imports so the logic
 that decides what happens to your files is unit-testable on the JVM.
 
 ```
-domain/     pure Kotlin: month bucketing, sweep state and progress, trim ranges, collage layout, today's ten
-data/       MediaStore access, Room ledger, trash, frame extraction
-feature/    months · sweep · videos · summary
+domain/     pure Kotlin: month bucketing, sweep state and progress, trim ranges, collage layout, today's ten,
+            similar shots, piles, search, learned order
+data/       MediaStore access, Room ledger, trash, frame extraction, the picture models
+feature/    months · sweep · piles · search · videos · summary
 core/       design system, permissions, session settings
-work/       background video and collage export
+work/       background photo scan, video and collage export
 ```
 
 <picture>
@@ -173,6 +195,13 @@ Some design notes, if you're curious:
   dialog, and assuming otherwise would leave the app lying about what it deleted.
 - **Trim exports publish before they condemn.** The original is only marked for deletion after the
   trimmed file exists and is verifiably non-empty.
+
+- **One model answers four questions.** [TinyCLIP](https://github.com/microsoft/Cream/tree/main/TinyCLIP)
+  turns pictures and phrases into directions in the same space. Two photos that point the same way are
+  similar shots, a photo close to "a receipt" goes on the receipts pile, a search compares your words
+  with every photo, and the learned order is a line drawn through that space. A second pair of tiny models
+  finds faces and closed eyes. All of them run on [LiteRT](https://github.com/google-ai-edge/LiteRT),
+  which needs no internet permission.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/trim-dark.png">
@@ -202,5 +231,6 @@ Interaction model inspired by [Sponge](https://prismtree.com/sponge-gallery-clea
 [CleanSweep](https://github.com/loopotto/CleanSweep) (GPL-3.0) was studied as a reference for
 MediaStore scanning and swipe mechanics; no code from it is used here.
 
-Type is [Inter](https://rsms.me/inter/), icons are from [Lucide](https://lucide.dev). Their licences and
+The picture model is [TinyCLIP](https://github.com/microsoft/Cream/tree/main/TinyCLIP), the face models
+come from Google's MediaPipe. Type is [Inter](https://rsms.me/inter/), icons are from [Lucide](https://lucide.dev). Their licences and
 the sources of the sample photos are in [docs/CREDITS.md](docs/CREDITS.md).
