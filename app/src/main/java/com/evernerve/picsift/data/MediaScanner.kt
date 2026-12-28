@@ -39,6 +39,7 @@ class MediaScanner(private val resolver: ContentResolver) {
             MediaStore.MediaColumns.ORIENTATION,
             MediaStore.MediaColumns.RELATIVE_PATH,
             MediaStore.MediaColumns.IS_FAVORITE,
+            MediaStore.MediaColumns.VOLUME_NAME,
         )
 
         val selection = "${MediaStore.Files.FileColumns.MEDIA_TYPE} IN (?, ?)"
@@ -74,6 +75,8 @@ class MediaScanner(private val resolver: ContentResolver) {
             val folderCol = cursor.getColumnIndex(MediaStore.MediaColumns.RELATIVE_PATH)
             val favoriteCol = cursor.getColumnIndex(MediaStore.MediaColumns.IS_FAVORITE)
 
+            val volumeCol = cursor.getColumnIndex(MediaStore.MediaColumns.VOLUME_NAME)
+
             while (cursor.moveToNext()) {
                 val mediaType = when (cursor.getInt(typeCol)) {
                     MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO -> MediaType.VIDEO
@@ -94,6 +97,7 @@ class MediaScanner(private val resolver: ContentResolver) {
                     orientationDegrees = cursor.longOrNull(orientationCol)?.toInt() ?: 0,
                     folder = cursor.stringOrNull(folderCol) ?: "",
                     isFavorite = cursor.longOrNull(favoriteCol) == 1L,
+                    volume = cursor.stringOrNull(volumeCol) ?: MediaStore.VOLUME_EXTERNAL,
                 )
             }
         }
@@ -109,11 +113,16 @@ class MediaScanner(private val resolver: ContentResolver) {
         if (col < 0 || isNull(col)) null else getString(col)
 
     companion object {
-        /** Rebuilds a content Uri from an id. Kept here so the domain layer never holds one. */
+        /**
+         * Rebuilds a content Uri from an id. Kept here so the domain layer never holds one.
+         *
+         * It names the volume because "external" is not enough to move something to the trash: Android
+         * takes it for the phone's own storage, and then refuses to carry a file over from an SD card.
+         */
         fun uriFor(item: MediaItem): Uri {
             val base = when (item.type) {
-                MediaType.IMAGE -> MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
-                MediaType.VIDEO -> MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
+                MediaType.IMAGE -> MediaStore.Images.Media.getContentUri(item.volume)
+                MediaType.VIDEO -> MediaStore.Video.Media.getContentUri(item.volume)
             }
             return ContentUris.withAppendedId(base, item.id)
         }

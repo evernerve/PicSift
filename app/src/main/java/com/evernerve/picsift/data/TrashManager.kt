@@ -63,16 +63,10 @@ class TrashManager(private val resolver: ContentResolver) {
     }
 
     /** Where [item] is, such as "DCIM/Camera on the SD card". */
-    suspend fun placeOf(item: MediaItem): String = withContext(Dispatchers.IO) {
-        val volume = resolver.query(
-            MediaScanner.uriFor(item),
-            arrayOf(MediaStore.MediaColumns.VOLUME_NAME),
-            null,
-            null,
-            null,
-        )?.use { if (it.moveToFirst()) it.getString(0) else null }
+    fun placeOf(item: MediaItem): String {
         val folder = item.folder.trimEnd('/').ifEmpty { "the top folder" }
-        if (volume == null || volume == MediaStore.VOLUME_EXTERNAL_PRIMARY) folder else "$folder on the SD card"
+        val onPhone = item.volume == MediaStore.VOLUME_EXTERNAL || item.volume == MediaStore.VOLUME_EXTERNAL_PRIMARY
+        return if (onPhone) folder else "$folder on the SD card"
     }
 }
 

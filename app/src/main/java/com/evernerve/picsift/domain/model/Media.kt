@@ -36,7 +36,7 @@ enum class EditKind(val label: String) {
 /**
  * One gallery item, as read from MediaStore. Deliberately free of any `android.*` type
  * (no Uri) so the whole domain layer is unit-testable on the JVM without Robolectric --
- * the Uri is reconstructed from [id] and [type] at the point of use.
+ * the Uri is reconstructed from [id], [type] and [volume] at the point of use.
  */
 data class MediaItem(
     val id: Long,
@@ -69,6 +69,8 @@ data class MediaItem(
     val folder: String = "",
     /** Marked as a favourite in the phone's own gallery. */
     val isFavorite: Boolean = false,
+    /** The storage it is on, as MediaStore names it. An SD card has a name of its own. */
+    val volume: String = "external",
 ) {
     /** Screenshots and screen recordings. */
     val isScreenshot: Boolean

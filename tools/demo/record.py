@@ -545,6 +545,61 @@ def odd():
         print("ODD", what, "STILL THERE" if number in left else "moved")
 
 
+def sdcard():
+    """Photos on an SD card go to the trash as well."""
+    sh("sm set-virtual-disk true")
+    time.sleep(8)
+    disk = next(d for d in sh("sm list-disks").split() if d.startswith("disk:"))
+    sh(f"sm partition {disk} public")
+    for _ in range(20):
+        card = re.search(r"public:\S+ mounted (\S+)", sh("sm list-volumes public"))
+        if card:
+            break
+        time.sleep(3)
+    else:
+        raise RuntimeError(f"no SD card: {sh('sm list-volumes all')}")
+    card = card[1]
+    names = ["card-1.jpg", "card-2.jpg", "card-3.jpg"]
+    photos = sorted(GALLERY.glob("*.jpg"))
+    from PIL import Image
+    for number, name in enumerate(names):
+        exif = Image.Exif()
+        exif[306] = f"2004:03:{number + 1:02} 12:00:00"
+        exif.get_ifd(0x8769)[36867] = exif[306]
+        picture = Image.open(photos[number * len(photos) // len(names)]).convert("RGB").resize((800, 600))
+        picture.save(OUT / name, exif=exif)
+        sh(f"mkdir -p /storage/{card}/DCIM")
+        adb("push", str(OUT / name), f"/storage/{card}/DCIM/{name}")
+        (OUT / name).unlink()
+    sh(f"content call --uri content://media --method scan_volume --arg {card.lower()}")
+    where = "--where \"_display_name LIKE 'card-%'\""
+    rows = sh(f"content query --uri content://media/external/images/media --projection _id:volume_name:_data {where}")
+    print("CARD", rows)
+    ids = re.findall(r"_id=(\d+)", rows)
+    if len(ids) != 3:
+        raise RuntimeError(f"expected three photos on the card: {rows}")
+    # Why the volume has to be named: Android refuses the first and moves the second.
+    for volume in ("external", card.lower()):
+        print("CARD as", volume, sh(f"content update --uri content://media/{volume}/images/media/{ids[0]} "
+                                    "--bind is_trashed:i:1 2>&1", check=False)[:400])
+        print("CARD left:", sh(f"content query --uri content://media/external/images/media --projection _id {where}"))
+    home()
+    open_month("March", 2004)
+    for _ in range(10):
+        if any(re.search(r"sifted\.$", n[0]) for n in nodes()):
+            break
+        tap("^Delete", 1.5)
+    tap(r"^Review \d+", 3)
+    shot("card-review")
+    tap(r"^Move \d+ to trash", 3)
+    tap("(?i)^allow$", 6)
+    shot("card-result")
+    print("CARD SCREEN", [n[0] for n in nodes()])
+    left = sh(f"content query --uri content://media/external/images/media --projection _id {where}")
+    if "_id=" in left:
+        raise RuntimeError(f"still on the card: {left}")
+
+
 def buttons():
     """The same decisions without a gesture: each button moves the card, undo brings it back."""
     home()
@@ -761,7 +816,7 @@ def shrink():
 
 for title, fn in [("setup", setup), ("onboarding", onboarding), ("sweep", sweep), ("scan", scan),
                   ("trim", trim), ("collage", collage), ("buttons", buttons), ("privacy", privacy),
-                  ("videos", videos), ("daily", daily), ("more", more), ("refused", refused), ("odd", odd), ("piles", piles), ("search", search),
+                  ("videos", videos), ("daily", daily), ("more", more), ("refused", refused), ("odd", odd), ("sdcard", sdcard), ("piles", piles), ("search", search),
                   ("similar", similar), ("shrink", shrink), ("taste", taste), ("photo dates untouched", untouched)]:
     if not sys.argv[4:] or title in ("setup", "onboarding", "scan", "photo dates untouched", *sys.argv[4:]):
         step(title, fn)
