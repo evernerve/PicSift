@@ -4,6 +4,7 @@ import android.content.ContentResolver
 import android.content.ContentUris
 import android.database.Cursor
 import android.net.Uri
+import android.os.Bundle
 import android.provider.MediaStore
 import com.evernerve.picsift.domain.model.MediaItem
 import com.evernerve.picsift.domain.model.MediaType
@@ -23,7 +24,8 @@ import kotlinx.coroutines.withContext
  */
 class MediaScanner(private val resolver: ContentResolver) {
 
-    suspend fun scanAll(): List<MediaItem> = withContext(Dispatchers.IO) {
+    /** Everything in the gallery, or with [trashed] everything in Android's trash, whoever put it there. */
+    suspend fun scanAll(trashed: Boolean = false): List<MediaItem> = withContext(Dispatchers.IO) {
         val collection = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL)
 
         val projection = arrayOf(
@@ -40,6 +42,7 @@ class MediaScanner(private val resolver: ContentResolver) {
             MediaStore.MediaColumns.RELATIVE_PATH,
             MediaStore.MediaColumns.IS_FAVORITE,
             MediaStore.MediaColumns.VOLUME_NAME,
+            MediaStore.MediaColumns.DATE_EXPIRES,
         )
 
         val selection = "${MediaStore.Files.FileColumns.MEDIA_TYPE} IN (?, ?)"
@@ -53,9 +56,20 @@ class MediaScanner(private val resolver: ContentResolver) {
         resolver.query(
             collection,
             projection,
-            selection,
-            selectionArgs,
-            "${MediaStore.MediaColumns.DATE_MODIFIED} DESC",
+            Bundle().apply {
+                putString(ContentResolver.QUERY_ARG_SQL_SELECTION, selection)
+                putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, selectionArgs)
+                putString(
+                    ContentResolver.QUERY_ARG_SQL_SORT_ORDER,
+                    // What went last expires last.
+                    "${if (trashed) MediaStore.MediaColumns.DATE_EXPIRES else MediaStore.MediaColumns.DATE_MODIFIED} DESC",
+                )
+                putInt(
+                    MediaStore.QUERY_ARG_MATCH_TRASHED,
+                    if (trashed) MediaStore.MATCH_ONLY else MediaStore.MATCH_EXCLUDE,
+                )
+            },
+            null,
         )?.use { cursor ->
             // Only _ID and MEDIA_TYPE are non-negotiable. Every other column is looked up
             // leniently: OEM MediaStore implementations vary, and a provider that omits
@@ -76,6 +90,7 @@ class MediaScanner(private val resolver: ContentResolver) {
             val favoriteCol = cursor.getColumnIndex(MediaStore.MediaColumns.IS_FAVORITE)
 
             val volumeCol = cursor.getColumnIndex(MediaStore.MediaColumns.VOLUME_NAME)
+            val expiresCol = cursor.getColumnIndex(MediaStore.MediaColumns.DATE_EXPIRES)
 
             while (cursor.moveToNext()) {
                 val mediaType = when (cursor.getInt(typeCol)) {
@@ -98,6 +113,7 @@ class MediaScanner(private val resolver: ContentResolver) {
                     folder = cursor.stringOrNull(folderCol) ?: "",
                     isFavorite = cursor.longOrNull(favoriteCol) == 1L,
                     volume = cursor.stringOrNull(volumeCol) ?: MediaStore.VOLUME_EXTERNAL,
+                    expiresSec = cursor.longOrNull(expiresCol),
                 )
             }
         }

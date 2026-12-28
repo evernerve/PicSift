@@ -600,6 +600,32 @@ def sdcard():
     left = sh(f"content query --uri content://media/external/images/media --projection _id {where}")
     if "_id=" in left:
         raise RuntimeError(f"still on the card: {left}")
+    # The way back, together with a photo that another app threw away on the phone itself.
+    phone = next(i for i, row in library().items() if row[0].startswith("IMG_2026"))
+    was = library()[phone]
+    sh(f"content update --uri content://media/external_primary/images/media/{phone} --bind is_trashed:i:1")
+    home()
+    tap("^View options$", 2)
+    shot("trash-entry")
+    tap("^Trash$", 3)
+    shot("trash")
+    print("TRASH", [n[0] for n in nodes()])
+    find("^4 items in Android's trash")
+    tap("^Mark all$", 1)
+    shot("trash-marked")
+    tap("^Bring back 4$", 3)
+    shot("trash-question")
+    tap("(?i)^allow$", 6)
+    find("^Android's trash is empty")
+    shot("trash-empty")
+    rows = sh(f"content query --uri content://media/external/images/media --projection _id:datetaken:_data {where}")
+    print("CARD back:", rows)
+    if len(re.findall("_id=", rows)) != 3 or library().get(phone) != was:
+        raise RuntimeError(f"not all came back as they were: {rows} {library().get(phone)} {was}")
+    home()
+    open_month("March", 2004)
+    shot("card-back")
+    print("CARD month:", [n[0] for n in nodes()])
 
 
 def buttons():

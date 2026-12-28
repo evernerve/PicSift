@@ -60,6 +60,7 @@ a tick or a cross. Tap any of them to jump back and decide differently.
 **Nothing goes without review.** Finishing a month shows you everything marked for deletion as a grid. Tap a
 photo to keep it after all, hold it to see it large. Only when you press *Move to trash* does anything
 happen — and it goes to Android's own recycle bin, recoverable for 30 days, not a hard delete.
+*View options → Trash* shows what is in there and brings it back.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/life-dark.png">
