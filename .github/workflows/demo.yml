@@ -21,11 +21,11 @@ jobs:
   capture:
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    # Two emulators side by side: one is slow enough that a single run would take most of an hour.
+    # Four emulators side by side: on a slow runner, half of the steps did not fit in the time limit.
     strategy:
       fail-fast: false
       matrix:
-        steps: ${{ fromJSON(inputs.steps && format('["{0}"]', inputs.steps) || '["sweep trim collage buttons privacy updates videos daily more", "piles search refused similar shrink taste"]') }}
+        steps: ${{ fromJSON(inputs.steps && format('["{0}"]', inputs.steps) || '["sweep trim collage", "buttons privacy updates videos daily more", "piles search taste", "refused similar shrink"]') }}
     steps:
       - uses: actions/checkout@v4
       - name: Free disk space for the emulator image
