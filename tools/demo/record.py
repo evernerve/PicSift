@@ -566,21 +566,6 @@ def privacy():
     tap("^Turn privacy mode off$", 1)
 
 
-def updates():
-    """The app only opens the download page: the browser is the one that goes online."""
-    home()
-    tap("^View options$", 2)
-    tap("^Check for updates$", 5)
-    front = sh("dumpsys activity activities | grep -m1 -i ResumedActivity")
-    shot("updates")
-    print("IN FRONT", front)
-    if PKG in front:
-        raise RuntimeError(f"the browser did not open: {front}")
-    asked = sh(f"dumpsys package {PKG} | grep -c android.permission.INTERNET", check=False).strip()
-    if asked != "0":
-        raise RuntimeError("the app has the internet permission")
-
-
 def scan():
     """Waits until the app has looked at every photo."""
     home()
@@ -775,7 +760,7 @@ def shrink():
 
 
 for title, fn in [("setup", setup), ("onboarding", onboarding), ("sweep", sweep), ("scan", scan),
-                  ("trim", trim), ("collage", collage), ("buttons", buttons), ("privacy", privacy), ("updates", updates),
+                  ("trim", trim), ("collage", collage), ("buttons", buttons), ("privacy", privacy),
                   ("videos", videos), ("daily", daily), ("more", more), ("refused", refused), ("odd", odd), ("piles", piles), ("search", search),
                   ("similar", similar), ("shrink", shrink), ("taste", taste), ("photo dates untouched", untouched)]:
     if not sys.argv[4:] or title in ("setup", "onboarding", "scan", "photo dates untouched", *sys.argv[4:]):

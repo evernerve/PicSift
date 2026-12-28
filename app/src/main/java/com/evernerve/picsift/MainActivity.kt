@@ -296,8 +296,6 @@ private fun PicSiftRoot(dailyRequested: MutableState<Boolean>) {
                 onRescan = { monthsVm.load(forceRefresh = true) },
                 reminderHour = reminderHour,
                 onSetReminder = onSetReminder,
-                version = remember { context.installedVersion() },
-                onCheckForUpdates = { context.openDownloadPage() },
                 onDismiss = { optionsOpen = false },
             )
         }
@@ -947,16 +945,6 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     else -> null
 }
 
-private fun Context.installedVersion(): String =
-    packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
-
-/** The app cannot go online itself, so the browser shows whether there is a newer version. */
-private fun Context.openDownloadPage() {
-    runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(DOWNLOAD_PAGE))) }.onFailure {
-        Toast.makeText(this, "There is no browser on this phone to open the page.", Toast.LENGTH_LONG).show()
-    }
-}
-
 /** Opens this app's page in system settings, the only route left once Android stops asking. */
 private fun Context.openAppSettings() {
     startActivity(
@@ -966,5 +954,3 @@ private fun Context.openAppSettings() {
         ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     )
 }
-
-private const val DOWNLOAD_PAGE = "https://github.com/evernerve/PicSift/releases/latest"
