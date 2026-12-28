@@ -32,6 +32,7 @@ data class VideosCard(val count: Int, val bytes: Long, val cover: MediaItem)
 
 /** The way into today's handful. */
 data class DailyCard(
+    /** How many are left for today. */
     val count: Int,
     val month: YearMonth?,
     val done: Boolean,

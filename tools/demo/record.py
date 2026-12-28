@@ -273,9 +273,14 @@ def keep_card(number):
 
 def scrub():
     """Drags along the timeline of the video on screen, which must not move the card."""
+    tap("^Pause$", 1)  # or it plays on, and round again, while the screen is read
     x, y = find("^Position in the video$")
     sh(f"input swipe {x - 200} {y} {x + 250} {y} 700")
-    print("times on screen after scrubbing:", [n[0] for n in nodes() if re.match(r"\d+:\d\d$", n[0])])
+    time.sleep(1)
+    times = [n[0] for n in nodes() if re.match(r"\d+:\d\d$", n[0])]
+    print("times on screen after scrubbing:", times)
+    if not {"0:09", "0:10", "0:11"} & set(times):
+        raise RuntimeError(f"the timeline did not follow the drag: {times}")
 
 
 def trim():
@@ -288,8 +293,6 @@ def trim():
     shot("video-scrubbed", 0)
     if position() != card:
         raise RuntimeError("dragging the timeline moved the card")
-    tap("^Pause$", 1)
-    find("^Play$")
     tap("^2x$|^Play twice as fast$", 1)
     tap("^Play$", 2)
     shot("video-fast", 0)
@@ -350,13 +353,17 @@ def videos():
     home()
     tap("^Big videos$", 4)
     shot("videos")
+    # A video replaced by its trimmed copy is already marked.
+    def marked():
+        return next((int(m[1]) for n in nodes() if (m := re.match(r"Move (\d+) to trash", n[0]))), 0)
+    already = marked()
     size = r"^\d+ (MB|KB)$"
     tap(size, 2)
     shot("videos-marked")
     x, y = find(size)
     sh(f"input tap {x} {y}")
     time.sleep(2)
-    if any(re.search("^Move .* to trash", n[0]) for n in nodes()):
+    if marked() != already:
         raise RuntimeError("a second tap did not take the mark back")
     sh(f"input swipe {x} {y} {x} {y} 900")
     time.sleep(3)
@@ -369,7 +376,7 @@ def videos():
     if any(n[0] == "Back to the list" for n in nodes()):
         tap("^Back to the list$", 2)
     shot("videos-ready")
-    tap("^Move 1 to trash", 3)
+    tap(f"^Move {already + 1} to trash", 3)
     tap("(?i)^allow$", 4)
     find(r"cleared\.$")
     shot("videos-cleared")
@@ -400,10 +407,14 @@ def daily():
     shot("reminder", 3)
     tap("then you are done", 5)
     shot("daily")
+    if position() != 1:
+        raise RuntimeError(f"the reminder did not open today's ten: {[n[0] for n in nodes()]}")
     for _ in range(40):
         if any(n[0] == "Done for today." for n in nodes()):
             break
         swipe("keep", 2)
+    else:
+        raise RuntimeError("today's ten did not end")
     find(r"^Done for today\.$")
     shot("daily-done", 1.5)
     again = reminder_jobs()

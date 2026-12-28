@@ -65,11 +65,11 @@ class ReminderWorker(
         )
         val pick = today.pick ?: return
         val month = pick.month?.monthAndYear()
-        val count = pick.ids.size
+        val count = today.left
         val titles = listOfNotNull(
             month?.let { "Remember $it?" },
             month?.let { "A quick trip to $it" },
-            "$count little decisions",
+            if (count > 1) "$count little decisions" else null,
             "Your gallery has a question",
             "Keep, toss, keep, keep, toss",
             if (today.streak >= 2) "${today.streak} days in a row. Make it ${today.streak + 1}?" else null,

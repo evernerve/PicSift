@@ -3,6 +3,7 @@ package com.evernerve.picsift.data.repository
 import com.evernerve.picsift.core.prefs.AppPrefs
 import com.evernerve.picsift.domain.Daily
 import com.evernerve.picsift.domain.DailyPick
+import com.evernerve.picsift.domain.model.Decision
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -13,6 +14,8 @@ import java.time.LocalDate
 data class DailyState(
     /** Null when there is nothing left to decide on. */
     val pick: DailyPick? = null,
+    /** How many of them still wait for a decision. */
+    val left: Int = 0,
     val doneToday: Boolean = false,
     /** Days in a row up to today, or up to yesterday while today is still open. */
     val streak: Int = 0,
@@ -31,15 +34,18 @@ class DailyRepository(
     /** Brings [state] up to date. Needs access to the gallery. */
     suspend fun refresh(): DailyState = mutex.withLock {
         val today = LocalDate.now()
-        val pick = prefs.dailyPick(today) ?: Daily.choose(
-            months = media.gallery().monthsInOrder,
-            decisions = decisions.decisionsByMonth().first().values.fold(emptyMap()) { all, month -> all + month },
-            today = today,
-            nowMs = System.currentTimeMillis(),
-        )?.also { prefs.saveDailyPick(today, it) }
         val lastDone = prefs.dailyLastDone
+        val months = media.gallery().monthsInOrder
+        val decided = decisions.decisionsByMonth().first().values.fold(emptyMap<Long, Decision>()) { all, month -> all + month }
+        fun left(pick: DailyPick) = Daily.open(months[pick.month].orEmpty(), decided).count { it.id in pick.ids }
+
+        // The whole month may have been swept since the ten were chosen. Then it takes new ones.
+        val pick = prefs.dailyPick(today)?.takeIf { lastDone == today || left(it) > 0 }
+            ?: Daily.choose(months, decided, today, nowMs = System.currentTimeMillis())
+                ?.also { prefs.saveDailyPick(today, it) }
         DailyState(
             pick = pick,
+            left = pick?.let(::left) ?: 0,
             doneToday = lastDone == today,
             streak = if (lastDone == today || lastDone == today.minusDays(1)) prefs.dailyStreak else 0,
         ).also { _state.value = it }

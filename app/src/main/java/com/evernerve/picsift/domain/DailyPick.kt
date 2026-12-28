@@ -15,6 +15,10 @@ object Daily {
     /** Few enough to be over before it feels like work. */
     const val COUNT = 10
 
+    /** What still waits for a decision. Put off for later is not decided. */
+    fun open(items: List<MediaItem>, decisions: Map<Long, Decision>): List<MediaItem> =
+        items.filter { decisions[it.id] != Decision.KEEP && decisions[it.id] != Decision.DELETE }
+
     /**
      * Chooses what to look at on [today], or null when everything has been decided.
      *
@@ -31,9 +35,7 @@ object Daily {
         nowMs: Long,
     ): DailyPick? {
         val open = months
-            .mapValues { (_, items) ->
-                items.filter { decisions[it.id] != Decision.KEEP && decisions[it.id] != Decision.DELETE }
-            }
+            .mapValues { (_, items) -> open(items, decisions) }
             .filterValues { it.isNotEmpty() }
         if (open.isEmpty()) return null
 

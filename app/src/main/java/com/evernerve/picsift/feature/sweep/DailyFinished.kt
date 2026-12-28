@@ -58,10 +58,18 @@ fun DailyFinished(
             )
         }
         Spacer(Modifier.height(Spacing.lg))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            Figure("${kept.size}", "kept", PicSiftColors.Keep)
-            Figure("${condemned.size}", "to delete", PicSiftColors.Delete)
-            Figure(formatBytes(condemned.sumOf { it.sizeBytes }), "to free up", PicSiftColors.Paper)
+        if (condemned.isEmpty()) {
+            Text(
+                "Everything stays.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = PicSiftColors.OnSurfaceVariant,
+            )
+        } else {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                Figure("${kept.size}", "kept", PicSiftColors.Keep)
+                Figure("${condemned.size}", "to delete", PicSiftColors.Delete)
+                Figure(formatBytes(condemned.sumOf { it.sizeBytes }), "to free up", PicSiftColors.Paper)
+            }
         }
         Spacer(Modifier.height(Spacing.xl))
 

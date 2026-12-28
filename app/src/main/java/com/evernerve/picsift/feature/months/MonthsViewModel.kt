@@ -143,7 +143,7 @@ class MonthsViewModel(
 
     private fun Gallery.dailyCard(today: DailyState): DailyCard? = today.pick?.let { pick ->
         DailyCard(
-            count = pick.ids.size,
+            count = today.left,
             month = pick.month,
             done = today.doneToday,
             streak = today.streak,
