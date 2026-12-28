@@ -443,6 +443,7 @@ def buttons():
 
 
 def privacy():
+    """Straight after the buttons, on the same card."""
     tap("^Turn privacy mode on$", 2)
     shot("privacy")
     tap("^Turn privacy mode off$", 1)
@@ -590,8 +591,8 @@ def shrink():
     print("videos after shrinking:", [n[0] for n in nodes()])
 
 
-for title, fn in [("setup", setup), ("onboarding", onboarding), ("sweep and review", sweep), ("scan", scan),
-                  ("trim", trim), ("collage", collage), ("buttons", buttons), ("privacy mode", privacy),
+for title, fn in [("setup", setup), ("onboarding", onboarding), ("sweep", sweep), ("scan", scan),
+                  ("trim", trim), ("collage", collage), ("buttons", buttons), ("privacy", privacy),
                   ("videos", videos), ("daily", daily), ("similar", similar), ("piles", piles),
                   ("search", search), ("taste", taste), ("shrink", shrink), ("photo dates untouched", untouched)]:
     if not sys.argv[4:] or title in ("setup", "onboarding", "scan", "photo dates untouched", *sys.argv[4:]):

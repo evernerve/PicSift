@@ -226,6 +226,12 @@ class GroupInSweepTest {
     }
 
     @Test
+    fun `taking a group back counts from its first photo, whichever is in focus`() {
+        assertEquals(2, state(1L to Decision.KEEP).currentPosition)
+        assertEquals(2, state(1L to Decision.KEEP, focused = 4L).currentPosition)
+    }
+
+    @Test
     fun `a group put off for later comes back as a group`() {
         val state = state(
             1L to Decision.KEEP, 5L to Decision.KEEP,

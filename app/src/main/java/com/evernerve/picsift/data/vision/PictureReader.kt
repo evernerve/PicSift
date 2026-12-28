@@ -2,6 +2,8 @@ package com.evernerve.picsift.data.vision
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.ColorSpace
+import android.graphics.ImageDecoder
 import android.util.Size
 import com.evernerve.picsift.data.MediaScanner
 import com.evernerve.picsift.data.db.TraitsEntity
@@ -13,6 +15,7 @@ import java.io.Closeable
 import java.io.IOException
 import java.security.MessageDigest
 import kotlin.math.exp
+import kotlin.math.roundToInt
 
 /** Looks at one item at a time and writes down everything the app wants to know about it. */
 class PictureReader(private val context: Context) : Closeable {
@@ -26,7 +29,7 @@ class PictureReader(private val context: Context) : Closeable {
     }
 
     fun read(item: MediaItem): TraitsEntity {
-        val picture = thumbnail(item) ?: return row(item, null)
+        val picture = small(item) ?: return row(item, null)
         val meaning = Meaning.pack(pictures.meaningOf(picture))
 
         val pixels = IntArray(picture.width * picture.height)
@@ -73,11 +76,44 @@ class PictureReader(private val context: Context) : Closeable {
     )
 
     /** Null for a file the phone itself cannot show. */
-    private fun thumbnail(item: MediaItem): Bitmap? = try {
-        context.contentResolver.loadThumbnail(MediaScanner.uriFor(item), Size(SIDE, SIDE), null)
-            .let { if (it.config == Bitmap.Config.ARGB_8888) it else it.copy(Bitmap.Config.ARGB_8888, false) }
+    private fun small(item: MediaItem): Bitmap? = try {
+        if (item.type == MediaType.VIDEO) {
+            context.contentResolver.loadThumbnail(MediaScanner.uriFor(item), Size(SIDE, SIDE), null)
+                .let { if (it.config == Bitmap.Config.ARGB_8888) it else it.copy(Bitmap.Config.ARGB_8888, false) }
+        } else {
+            smallPhoto(item)
+        }
     } catch (_: IOException) {
         null
+    }
+
+    /**
+     * Not the system's thumbnail: that one is made by leaving pixels out, which turns the grain of a
+     * blurry photo into what looks like fine detail. Here neighbouring pixels are averaged.
+     */
+    private fun smallPhoto(item: MediaItem): Bitmap {
+        val source = ImageDecoder.createSource(context.contentResolver, MediaScanner.uriFor(item))
+        var picture = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+            val longest = maxOf(info.size.width, info.size.height)
+            // A JPEG can be read at a fraction of its size, properly averaged. Other formats leave
+            // pixels out here as well, so they are only cut down when they would fill the memory.
+            val enough = if (info.mimeType == "image/jpeg") SIDE else LARGEST
+            var sample = 1
+            while (sample < 8 && longest / (sample * 2) >= enough) sample *= 2
+            decoder.setTargetSampleSize(sample)
+            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            decoder.setTargetColorSpace(ColorSpace.get(ColorSpace.Named.SRGB))
+        }
+        while (maxOf(picture.width, picture.height) > SIDE) {
+            val scale = maxOf(0.5f, SIDE.toFloat() / maxOf(picture.width, picture.height))
+            picture = Bitmap.createScaledBitmap(
+                picture,
+                (picture.width * scale).roundToInt().coerceAtLeast(1),
+                (picture.height * scale).roundToInt().coerceAtLeast(1),
+                true,
+            )
+        }
+        return picture
     }
 
     override fun close() {
@@ -106,6 +142,9 @@ class PictureReader(private val context: Context) : Closeable {
     companion object {
         /** Large enough to judge sharpness on, small enough to go through thousands. */
         private const val SIDE = 512
+
+        /** Nothing is cut down below this, so an ordinary 12 megapixel photo is still read in full. */
+        private const val LARGEST = 2_048
 
         /** A fingerprint of the whole file, so two files with the same one are the same. */
         fun fingerprint(context: Context, item: MediaItem): String? = try {

@@ -15,6 +15,11 @@ jobs:
   capture:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    # Two emulators side by side: one is slow enough that a single run would take most of an hour.
+    strategy:
+      fail-fast: false
+      matrix:
+        steps: ${{ fromJSON(inputs.steps && format('["{0}"]', inputs.steps) || '["sweep trim collage buttons privacy videos daily", "similar piles search taste shrink"]') }}
     steps:
       - uses: actions/checkout@v4
       - name: Free disk space for the emulator image
@@ -55,11 +60,11 @@ jobs:
           cores: 4
           ram-size: 4096M
           heap-size: 576M
-          script: python3 tools/demo/record.py out/gallery out/demo app.apk ${{ inputs.steps }}
+          script: python3 tools/demo/record.py out/gallery out/demo app.apk ${{ matrix.steps }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: picsift-demo
+          name: picsift-demo-${{ strategy.job-index }}
           path: out/demo
       - name: Print the captures into the log
         if: always()

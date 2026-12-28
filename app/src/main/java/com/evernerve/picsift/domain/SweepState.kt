@@ -102,9 +102,9 @@ data class SweepState(
     val progress: Float get() = if (items.isEmpty()) 0f else decidedCount.toFloat() / items.size
     val isFinished: Boolean get() = phase == SweepPhase.DONE
 
-    /** Position of [current] in the full month, for the "47 / 184" counter. */
+    /** Position of [current] in the full month, for the "47 / 184" counter. A group counts from its first photo. */
     val currentPosition: Int
-        get() = current?.let { items.indexOf(it) + 1 } ?: items.size
+        get() = current?.let { (group?.photos ?: listOf(it)).minOf(items::indexOf) + 1 } ?: items.size
 
     /**
      * The cards stacked behind the current one. Excludes anything already judged so the deck
