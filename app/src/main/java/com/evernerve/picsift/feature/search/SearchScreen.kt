@@ -109,7 +109,7 @@ fun SearchScreen(
                         value = phrase,
                         onValueChange = onSearch,
                         singleLine = true,
-                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = PicSiftColors.Paper),
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = PicSiftColors.Paper),
                         cursorBrush = SolidColor(PicSiftColors.Paper),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
@@ -121,7 +121,7 @@ fun SearchScreen(
                             if (phrase.isEmpty()) {
                                 Text(
                                     "sunset by the sea",
-                                    style = MaterialTheme.typography.bodyLarge,
+                                    style = MaterialTheme.typography.bodyMedium,
                                     color = PicSiftColors.OnSurfaceVariant,
                                 )
                             }

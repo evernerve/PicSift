@@ -90,7 +90,7 @@ fun ShrinkScreen(
         }
         Text(
             "Free ${formatBytes(item.sizeBytes - chosen.estimatedBytes)}, keep it",
-            style = MaterialTheme.typography.displayMedium,
+            style = MaterialTheme.typography.displaySmall,
             color = PicSiftColors.Paper,
             modifier = Modifier.padding(start = Spacing.xs, top = Spacing.lg, bottom = Spacing.md),
         )

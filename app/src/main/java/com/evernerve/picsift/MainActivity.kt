@@ -753,6 +753,7 @@ private fun VideosRoute(container: AppContainer, insets: PaddingValues, onClose:
                 durationMs = item.durationMs ?: 0L,
                 targetHeight = option.targetHeight ?: 0,
                 bitrate = option.bitrate,
+                shortSide = option.shortSide,
             )
         },
         onClose = onClose,

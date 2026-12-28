@@ -87,6 +87,7 @@ class TrimExportWorker(
         val targetHeight = inputData.getInt(KEY_TARGET_HEIGHT, 0)
         // Only set when the point of the job is a smaller file. 0 leaves the choice to the encoder.
         val bitrate = inputData.getInt(KEY_BITRATE, 0)
+        val shortSide = inputData.getInt(KEY_SHORT_SIDE, 0)
 
         if (sourceId <= 0L || startMs < 0L || endMs <= startMs) return Result.failure()
 
@@ -98,7 +99,7 @@ class TrimExportWorker(
 
         try {
             if (bitrate > 0) stayAwake()
-            export(sourceUri, startMs, endMs, speed, targetHeight, bitrate, scratch)
+            export(sourceUri, startMs, endMs, speed, targetHeight, bitrate, shortSide, scratch)
 
             if (!scratch.exists() || scratch.length() <= 0L) return Result.failure()
             if (bitrate > 0 && scratch.length() >= sizeBytes) return Result.failure()
@@ -182,6 +183,8 @@ class TrimExportWorker(
         speed: Float,
         targetHeight: Int,
         bitrate: Int,
+        /** What the copy has to measure at least, or 0. */
+        shortSide: Int,
         target: File,
     ) {
         withContext(Dispatchers.Main) {
@@ -216,7 +219,14 @@ class TrimExportWorker(
                     .experimentalSetMp4EditListTrimEnabled(speed == 1f && targetHeight <= 0 && bitrate <= 0)
                     .addListener(object : Transformer.Listener {
                         override fun onCompleted(composition: Composition, result: ExportResult) {
-                            if (continuation.isActive) continuation.resume(Unit)
+                            if (!continuation.isActive) return
+                            // An encoder that cannot manage a size quietly takes a smaller one. A copy
+                            // that lost more than was agreed must not replace the original.
+                            if (shortSide > 0 && minOf(result.width, result.height) < shortSide * 0.9) {
+                                continuation.cancel(IllegalStateException("The copy came out too small"))
+                            } else {
+                                continuation.resume(Unit)
+                            }
                         }
 
                         override fun onError(
@@ -336,6 +346,7 @@ class TrimExportWorker(
         private const val KEY_DURATION_MS = "durationMs"
         private const val KEY_TARGET_HEIGHT = "targetHeight"
         private const val KEY_BITRATE = "bitrate"
+        private const val KEY_SHORT_SIDE = "shortSide"
         private const val TAG_SHRINK = "picsift-shrink"
         private const val CHANNEL = "shrink"
         private const val NOTIFICATION_ID = 2
@@ -344,7 +355,11 @@ class TrimExportWorker(
         /** Whether this phone can write the newer codec, which needs a third less for the same picture. */
         val hasHevc: Boolean by lazy {
             MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.any { codec ->
-                codec.isEncoder && codec.supportedTypes.any { it.equals(MimeTypes.VIDEO_H265, ignoreCase = true) }
+                // The software encoder that every phone brings is slow and cannot do large pictures.
+                codec.isEncoder && codec.isHardwareAccelerated &&
+                    codec.supportedTypes.any { it.equals(MimeTypes.VIDEO_H265, ignoreCase = true) } &&
+                    codec.getCapabilitiesForType(MimeTypes.VIDEO_H265).videoCapabilities
+                        ?.areSizeAndRateSupported(1920, 1080, 30.0) == true
             }
         }
 
@@ -374,6 +389,7 @@ class TrimExportWorker(
             durationMs: Long,
             targetHeight: Int,
             bitrate: Int = 0,
+            shortSide: Int = 0,
         ) {
             val data: Data = workDataOf(
                 KEY_SOURCE_URI to sourceUri.toString(),
@@ -389,6 +405,7 @@ class TrimExportWorker(
                 KEY_DURATION_MS to durationMs,
                 KEY_TARGET_HEIGHT to targetHeight,
                 KEY_BITRATE to bitrate,
+                KEY_SHORT_SIDE to shortSide,
             )
 
             val request = OneTimeWorkRequestBuilder<TrimExportWorker>()

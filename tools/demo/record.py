@@ -162,13 +162,18 @@ def step(title, fn):
     except Exception as e:  # keep going, so one missed tap does not lose every capture
         failures.append(f"{title}: {e}")
         traceback.print_exc()
-        shot(f"failed-{len(failures)}")
+        try:
+            shot(f"failed-{len(failures)}")
+        except RuntimeError:  # the emulator itself is gone
+            print("".join((OUT / "logcat.txt").read_text(errors="replace").splitlines(True)[-80:]))
+            raise
 
 
 def setup():
     # A software-rendered emulator is slow enough just after boot for Android to report its own UI as
     # hung. Keep those system dialogs off the screen and give it a moment to settle.
     sh("settings put global hide_error_dialogs 1")
+    subprocess.Popen(["adb", "logcat", "-v", "time"], stdout=(OUT / "logcat.txt").open("w"), stderr=subprocess.DEVNULL)
     sh("am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS", check=False)
     time.sleep(60)
     adb("install", "-r", APK)
@@ -583,8 +588,11 @@ def shrink():
         print(sh("logcat -d | grep -iE 'picsift|transformer|WM-' | tail -60", check=False))
         raise RuntimeError("no smaller copy appeared")
     adb("pull", f"/sdcard/Movies/PicSift/{made[0]}", "/tmp/small.mp4")
-    print("SHRUNK", made, subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration,size:stream=codec_name,width,height",
-                                          "-of", "csv=p=0", "/tmp/small.mp4"], capture_output=True, text=True).stdout)
+    probe = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "format=duration,size:stream=codec_name,width,height",
+                            "-of", "csv=p=0", "/tmp/small.mp4"], capture_output=True, text=True).stdout
+    print("SHRUNK", made, probe)
+    if min(int(n) for n in re.findall(r"\d+", probe.splitlines()[0].split(",", 1)[1])) != 720:
+        raise RuntimeError(f"the copy should still be 720p: {probe}")
     home()
     tap("^Big videos$", 4)
     shot("shrink-done")
