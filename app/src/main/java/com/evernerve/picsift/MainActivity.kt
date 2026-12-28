@@ -1,6 +1,7 @@
 package com.evernerve.picsift
 
 import android.app.Activity
+import android.app.PendingIntent
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
@@ -76,10 +77,11 @@ import com.evernerve.picsift.feature.similar.SimilarScreen
 import com.evernerve.picsift.feature.similar.SimilarViewModel
 import com.evernerve.picsift.feature.summary.SummaryScreen
 import com.evernerve.picsift.feature.summary.SummaryViewModel
-import com.evernerve.picsift.feature.summary.TrashRun
 import com.evernerve.picsift.feature.sweep.SessionFinished
 import com.evernerve.picsift.feature.sweep.SweepScreen
 import com.evernerve.picsift.feature.sweep.SweepViewModel
+import com.evernerve.picsift.feature.trash.TrashScreen
+import com.evernerve.picsift.feature.trash.TrashViewModel
 import com.evernerve.picsift.feature.videos.VideosScreen
 import com.evernerve.picsift.feature.videos.VideosViewModel
 import com.evernerve.picsift.work.CollageWorker
@@ -87,6 +89,7 @@ import com.evernerve.picsift.work.ReminderWorker
 import com.evernerve.picsift.work.ScanWorker
 import com.evernerve.picsift.work.TrimExportWorker
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import java.time.YearMonth
 
@@ -126,7 +129,7 @@ class MainActivity : ComponentActivity() {
  *
  * The library would buy route parsing, deep links and a back stack that this app does not have a use
  * for. A saved string, an AnimatedContent and a BackHandler are the whole requirement. Encoded
- * as `""`, `"daily"`, `"videos"`, `"piles"`, `"search"`, `"similar"`, `"sweep:<monthKey>"`,
+ * as `""`, `"daily"`, `"videos"`, `"piles"`, `"search"`, `"similar"`, `"trash"`, `"sweep:<monthKey>"`,
  * `"summary:<monthKey>"`, `"pile:<name>"`, or `"group:"`, `"groups:"`, `"found:"`, `"review:"`,
  * `"review-similar:"` and `"review-daily:"` with the ids of what they show, and stored via rememberSaveable so a rotation or process death returns to the same
  * screen.
@@ -137,6 +140,7 @@ private const val VIDEOS_ROUTE = "videos"
 private const val PILES_ROUTE = "piles"
 private const val SEARCH_ROUTE = "search"
 private const val SIMILAR_ROUTE = "similar"
+private const val TRASH_ROUTE = "trash"
 private const val PILE_PREFIX = "pile:"
 private const val GROUP_PREFIX = "group:"
 private const val GROUPS_PREFIX = "groups:"
@@ -296,6 +300,10 @@ private fun PicSiftRoot(dailyRequested: MutableState<Boolean>) {
                 onRescan = { monthsVm.load(forceRefresh = true) },
                 reminderHour = reminderHour,
                 onSetReminder = onSetReminder,
+                onOpenTrash = {
+                    optionsOpen = false
+                    route = TRASH_ROUTE
+                },
                 onDismiss = { optionsOpen = false },
             )
         }
@@ -451,6 +459,15 @@ private fun PicSiftRoot(dailyRequested: MutableState<Boolean>) {
                 container = container,
                 insets = insets,
                 onSweep = { found -> route = FOUND_PREFIX + found.joinToString(",") { it.id.toString() } },
+                onClose = {
+                    monthsVm.load()
+                    route = MONTHS_ROUTE
+                },
+            )
+
+            shown == TRASH_ROUTE -> TrashRoute(
+                container = container,
+                insets = insets,
                 onClose = {
                     monthsVm.load()
                     route = MONTHS_ROUTE
@@ -798,7 +815,7 @@ private fun PileRoute(
     )
     val state by vm.state.collectAsState()
     LaunchedEffect(vm) { vm.reload() }
-    TrashConfirmation(vm.trashRun)
+    TrashConfirmation(vm.trashRun.pendingIntent, vm.trashRun::onIntentLaunched, vm.trashRun::onBatchResult)
     BackHandler(onBack = onClose)
     var leftBehind by remember { mutableStateOf(false) }
     val done = !state.loading && state.marked.isEmpty() && (leftBehind || (state.lastResult?.trashed ?: 0) > 0)
@@ -827,12 +844,27 @@ private fun PileRoute(
     )
 }
 
+/** What Android still keeps, to bring back. */
+@Composable
+private fun TrashRoute(container: AppContainer, insets: PaddingValues, onClose: () -> Unit) {
+    val vm: TrashViewModel = viewModel(factory = TrashViewModel.Factory(container))
+    val state by vm.state.collectAsState()
+    // Also after a visit to another app, which may have changed what is in there.
+    LifecycleResumeEffect(vm) {
+        vm.reload()
+        onPauseOrDispose { }
+    }
+    TrashConfirmation(vm.pendingIntent, vm::onIntentLaunched, vm::onBatchResult)
+    BackHandler(onBack = onClose)
+    TrashScreen(state, vm::toggle, vm::markAll, vm::bringBack, onClose, insets)
+}
+
 @Composable
 private fun VideosRoute(container: AppContainer, insets: PaddingValues, onClose: () -> Unit) {
     val vm: VideosViewModel = viewModel(factory = VideosViewModel.Factory(container))
     val state by vm.state.collectAsState()
     LaunchedEffect(vm) { vm.reload() }
-    TrashConfirmation(vm.trashRun)
+    TrashConfirmation(vm.trashRun.pendingIntent, vm.trashRun::onIntentLaunched, vm.trashRun::onBatchResult)
     BackHandler(onBack = onClose)
     val context = LocalContext.current
 
@@ -868,10 +900,14 @@ private fun VideosRoute(container: AppContainer, insets: PaddingValues, onClose:
     )
 }
 
-/** Shows Android's own confirmations for [run], one after the other. */
+/** Shows Android's own confirmations, one after the other. */
 @Composable
-private fun TrashConfirmation(run: TrashRun) {
-    val pendingIntent by run.pendingIntent.collectAsState()
+private fun TrashConfirmation(
+    pending: StateFlow<PendingIntent?>,
+    onLaunched: () -> Unit,
+    onResult: (allowed: Boolean) -> Unit,
+) {
+    val pendingIntent by pending.collectAsState()
 
     // The trash confirmation is a system dialog reached through an IntentSender rather than a
     // normal Activity. The result code is not consulted: a cancelled dialog can still have trashed
@@ -879,14 +915,14 @@ private fun TrashConfirmation(run: TrashRun) {
     val trashLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartIntentSenderForResult(),
     ) {
-        run.onBatchResult(allowed = it.resultCode == Activity.RESULT_OK)
+        onResult(it.resultCode == Activity.RESULT_OK)
     }
 
     // A large month is split across several confirmations; each one appears here in turn.
     LaunchedEffect(pendingIntent) {
         pendingIntent?.let { intent ->
             trashLauncher.launch(IntentSenderRequest.Builder(intent).build())
-            run.onIntentLaunched()
+            onLaunched()
         }
     }
 }
@@ -910,7 +946,7 @@ private fun SummaryRoute(
 
     LaunchedEffect(vm) { vm.reload() }
 
-    TrashConfirmation(vm.trashRun)
+    TrashConfirmation(vm.trashRun.pendingIntent, vm.trashRun::onIntentLaunched, vm.trashRun::onBatchResult)
 
     BackHandler(onBack = onClose)
 

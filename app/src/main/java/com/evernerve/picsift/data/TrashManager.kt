@@ -32,6 +32,13 @@ class TrashManager(private val resolver: ContentResolver) {
     fun trashRequest(items: List<MediaItem>): PendingIntent =
         MediaStore.createTrashRequest(resolver, items.map { MediaScanner.uriFor(it) }, true)
 
+    /** Everything in Android's trash, the latest first. */
+    suspend fun contents(): List<MediaItem> = MediaScanner(resolver).scanAll(trashed = true)
+
+    /** Asks to bring one batch back to where it was. */
+    fun restoreRequest(items: List<MediaItem>): PendingIntent =
+        MediaStore.createTrashRequest(resolver, items.map { MediaScanner.uriFor(it) }, false)
+
     /**
      * Which of [ids] the system actually removed.
      *

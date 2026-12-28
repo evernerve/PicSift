@@ -71,6 +71,8 @@ data class MediaItem(
     val isFavorite: Boolean = false,
     /** The storage it is on, as MediaStore names it. An SD card has a name of its own. */
     val volume: String = "external",
+    /** When Android deletes it for good, in seconds. Only known for what is in the trash. */
+    val expiresSec: Long? = null,
 ) {
     /** Screenshots and screen recordings. */
     val isScreenshot: Boolean

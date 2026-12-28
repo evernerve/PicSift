@@ -33,6 +33,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -59,6 +60,17 @@ import com.evernerve.picsift.feature.summary.CommitResult
 import com.evernerve.picsift.feature.sweep.VideoPreview
 import com.evernerve.picsift.feature.sweep.rememberSweepPlayer
 
+enum class MarkLook(
+    val color: Color,
+    val icon: ImageVector,
+    val marked: String,
+    val mark: String,
+    val unmark: String,
+) {
+    Delete(PicSiftColors.Delete, PicSiftIcons.Trash, "To delete", "Mark to delete", "Do not delete"),
+    BringBack(PicSiftColors.Keep, PicSiftIcons.Undo, "To bring back", "Mark to bring back", "Leave in the trash"),
+}
+
 /** A photo or video in a grid. A tap marks it to go, or takes the mark back. */
 @Composable
 fun MarkTile(
@@ -70,12 +82,16 @@ fun MarkTile(
     modifier: Modifier = Modifier,
     /** Outlines what stays as well, for when the grid is a choice between the two. */
     showKept: Boolean = false,
+    /** What a mark means, when it is not about deleting. */
+    look: MarkLook = MarkLook.Delete,
+    /** A word in the corner, in place of a video's size. */
+    note: String? = null,
 ) {
     val haptics = rememberHaptics()
     val mark by animateFloatAsState(if (marked) 1f else 0f, Motion.quick(), label = "mark")
     val shape = RoundedCornerShape(Corner.small)
     val outline = when {
-        marked || !showKept -> PicSiftColors.Delete.copy(alpha = mark.coerceIn(0f, 1f))
+        marked || !showKept -> look.color.copy(alpha = mark.coerceIn(0f, 1f))
         else -> PicSiftColors.Keep
     }
     Box(
@@ -87,7 +103,7 @@ fun MarkTile(
                     haptics.tick()
                     onTap()
                 },
-                onClickLabel = if (marked) "Do not delete" else "Mark to delete",
+                onClickLabel = if (marked) look.unmark else look.mark,
                 onLongClick = onHold,
                 onLongClickLabel = onHoldLabel,
             )
@@ -102,7 +118,7 @@ fun MarkTile(
             modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 1f - 0.5f * mark },
         )
         // The size is what a video is judged by. On a photo it would only be in the way.
-        if (item.type == MediaType.VIDEO) {
+        if (note != null || item.type == MediaType.VIDEO) {
             Row(
                 Modifier
                     .align(Alignment.BottomStart)
@@ -114,26 +130,28 @@ fun MarkTile(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    formatBytes(item.sizeBytes),
+                    note ?: formatBytes(item.sizeBytes),
                     style = MaterialTheme.typography.titleMedium,
                     color = PicSiftColors.Paper,
                     maxLines = 1,
                     modifier = Modifier.weight(1f),
                 )
-                Text(
-                    formatDuration(item.durationMs),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = PicSiftColors.Paper,
-                    maxLines = 1,
-                )
+                if (item.type == MediaType.VIDEO) {
+                    Text(
+                        formatDuration(item.durationMs),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = PicSiftColors.Paper,
+                        maxLines = 1,
+                    )
+                }
             }
         }
         val corner = Modifier.align(Alignment.TopEnd).padding(12.dp)
         if (mark > 0f) {
             IconBadge(
-                PicSiftIcons.Trash,
-                PicSiftColors.Delete,
-                description = "To delete",
+                look.icon,
+                look.color,
+                description = look.marked,
                 size = 34.dp,
                 modifier = corner.graphicsLayer {
                     scaleX = mark
