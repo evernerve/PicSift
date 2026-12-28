@@ -461,12 +461,13 @@ def refused():
     adb("root")
     time.sleep(3)
     adb("wait-for-device")
-    locked = "/data/media/0/" + sh("ls /sdcard/*/meme_2.jpg /sdcard/*/*/meme_2.jpg 2>/dev/null", check=False).split()[0].removeprefix("/sdcard/")
+    found = sh("find /sdcard/ -name 'IMG-20250701-WA0000.jpg'").splitlines()[0]
+    locked = "'/data/media/0/" + found.removeprefix("/sdcard/") + "'"
     sh(f"chattr +i {locked}")
     try:
         home()
         tap("^Quick piles$", 3)
-        tap("^Memes$", 3)
+        tap("^From chats$", 3)
         tap("^Mark all$", 2)
         tap(r"^Move \d+ to trash", 3)
         tap("(?i)^allow$", 5)
