@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        steps: ${{ fromJSON(inputs.steps && format('["{0}"]', inputs.steps) || '["sweep trim collage buttons privacy videos daily", "similar piles search taste shrink"]') }}
+        steps: ${{ fromJSON(inputs.steps && format('["{0}"]', inputs.steps) || '["sweep trim collage buttons privacy videos daily", "piles search similar shrink taste"]') }}
     steps:
       - uses: actions/checkout@v4
       - name: Free disk space for the emulator image
@@ -61,6 +61,11 @@ jobs:
           ram-size: 4096M
           heap-size: 576M
           script: python3 tools/demo/record.py out/gallery out/demo app.apk ${{ matrix.steps }}
+      - name: When the emulator died, say why
+        if: failure()
+        run: |
+          free -m
+          sudo dmesg | grep -iE "killed process|out of memory|segfault|traps" | tail -20
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -71,6 +76,7 @@ jobs:
         run: bash tools/demo/pack.sh out/demo
 
   device-tests:
+    if: ${{ !inputs.steps }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:

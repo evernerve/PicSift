@@ -316,7 +316,7 @@ def clutter(out, rng):
     for i, shop in enumerate(["CORNER SHOP", "GREEN GROCER", "CITY MARKET"]):
         taken = datetime(2026, 4, 3 + i * 6, 18, 5)
         save(receipt(rng, shop), out / name(taken), taken, size=2400)
-    soft = [photo.transpose(Image.FLIP_LEFT_RIGHT).filter(ImageFilter.GaussianBlur(photo.width / 150)) for photo in (cat, coffee)]
+    soft = [photo.transpose(Image.FLIP_LEFT_RIGHT).filter(ImageFilter.GaussianBlur(photo.width / 80)) for photo in (cat, coffee)]
     pocket = Image.fromarray((np.asarray(SCENES[2][0](rng, "night")) * 0.12).astype(np.uint8))
     for i, photo in enumerate([*soft, pocket]):
         taken = datetime(2026, 4, 4 + i * 7, 21, 10)
