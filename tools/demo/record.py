@@ -531,13 +531,18 @@ def similar():
     print("groups:", [n[0] for n in nodes()])
     # One group kept as it is, and taken back.
     tap("^Keep all$", 2)
-    find(r"^All \d+ stay$")
+    find(r"^(All \d+|Both) stay$")
     shot("similar-kept")
     tap("^Undo$", 2)
-    if any(re.match(r"All \d+ stay$", n[0]) for n in nodes()):
+    if any(re.match(r"(All \d+|Both) stay$", n[0]) for n in nodes()):
         raise RuntimeError("the group should be open again")
     # One group by itself: a photo looked at large and kept, then the rest with one swipe.
-    tap(r"^5 shots$", 3)
+    for _ in range(6):
+        if any(n[0] == "5 shots" for n in nodes()):
+            break
+        sh("input swipe 540 1700 540 1000 500")
+        time.sleep(1.5)
+    tap("^5 shots$", 3)
     find("^Best of 5$")
     tap("^Shot 3 of 5$", 2)
     if any(n[0] == "Best of 5" for n in nodes()):

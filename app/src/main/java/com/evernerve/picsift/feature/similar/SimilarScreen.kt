@@ -176,6 +176,7 @@ private fun GroupCard(
                 Text(
                     text = when {
                         !choice.done -> "${group.photos.size} shots"
+                        choice.toDelete.isEmpty() && choice.kept == 2 -> "Both stay"
                         choice.toDelete.isEmpty() -> "All ${choice.kept} stay"
                         else -> "${choice.kept} kept, ${choice.toDelete.size} to delete"
                     },
