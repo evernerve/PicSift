@@ -1,6 +1,5 @@
 package com.evernerve.picsift.feature.summary
 
-import android.app.PendingIntent
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -22,33 +21,30 @@ class SummaryViewModel(
     private val month: YearMonth?,
     private val media: MediaRepository,
     private val decisions: DecisionRepository,
-    private val trash: TrashManager,
+    trash: TrashManager,
 ) : ViewModel() {
 
     private val monthItems = MutableStateFlow<List<MediaItem>>(emptyList())
-    private val committing = MutableStateFlow(false)
     private val lastResult = MutableStateFlow<CommitResult?>(null)
     private val error = MutableStateFlow<String?>(null)
 
-    /** Batches still to be confirmed in this commit run. */
-    private var queue: List<List<MediaItem>> = emptyList()
-    private var requested: List<MediaItem> = emptyList()
-
-    /**
-     * The next system confirmation to show, or null when there is nothing pending.
-     *
-     * Exposed as state rather than delivered through a callback so the UI can simply observe it.
-     * The alternative — handing the view model a lambda that launches the dialog — needs that
-     * lambda to reference the launcher that is itself defined by the callback, which is circular.
-     */
-    private val _pendingIntent = MutableStateFlow<PendingIntent?>(null)
-    val pendingIntent: StateFlow<PendingIntent?> = _pendingIntent
+    val trashRun = TrashRun(
+        scope = viewModelScope,
+        media = media,
+        decisions = decisions,
+        trash = trash,
+        onError = { error.value = it },
+        onDone = {
+            lastResult.value = it
+            monthItems.value = media.gallery().itemsFor(month)
+        },
+    )
 
     val state: StateFlow<SummaryUiState> =
         combine(
             monthItems,
             decisions.pendingDeletionIds(month),
-            committing,
+            trashRun.running,
             lastResult,
             error,
         ) { items, pendingIds, committing, result, error ->
@@ -69,7 +65,7 @@ class SummaryViewModel(
 
     /** Reads the month afresh each time the screen is opened; this view model outlives it. */
     fun reload() {
-        if (committing.value) return
+        if (trashRun.running.value) return
         lastResult.value = null
         error.value = null
         viewModelScope.launch {
@@ -86,71 +82,12 @@ class SummaryViewModel(
         viewModelScope.launch { decisions.record(item, month, Decision.DELETE) }
     }
 
-    /** Starts a commit run. The first confirmation surfaces through [pendingIntent]. */
+    /** Sends the pile to the trash. */
     fun beginCommit() {
-        val items = state.value.condemned
-        if (items.isEmpty() || committing.value) return
-
+        if (trashRun.running.value) return
         error.value = null
         lastResult.value = null
-        requested = items
-        queue = trash.batches(items)
-        committing.value = true
-        dispatchNext()
-    }
-
-    private fun dispatchNext() {
-        val next = queue.firstOrNull()
-        if (next == null) {
-            finish()
-            return
-        }
-        queue = queue.drop(1)
-        runCatching { trash.trashRequest(next) }
-            .onSuccess { _pendingIntent.value = it }
-            .onFailure {
-                error.value = "${it::class.java.simpleName}: ${it.message}"
-                committing.value = false
-                queue = emptyList()
-            }
-    }
-
-    /** The UI has launched the dialog; clear it so it is not launched twice. */
-    fun onIntentLaunched() {
-        _pendingIntent.value = null
-    }
-
-    /**
-     * Called after each system dialog closes, whatever the result code.
-     *
-     * The result code is deliberately not consulted. A cancelled dialog can still have trashed part
-     * of a batch, and the user can deselect items inside it, so the only trustworthy answer comes
-     * from asking MediaStore what is actually gone.
-     */
-    fun onBatchResult() {
-        if (queue.isNotEmpty()) dispatchNext() else finish()
-    }
-
-    private fun finish() {
-        viewModelScope.launch {
-            try {
-                val trashed = trash.confirmTrashed(requested.map { it.id })
-                decisions.markCommitted(trashed)
-                // The gallery cache no longer matches reality, so the next read must re-scan.
-                media.invalidate()
-                lastResult.value = CommitResult(
-                    requested = requested.size,
-                    trashed = trashed.size,
-                    bytes = requested.filter { it.id in trashed }.sumOf { it.sizeBytes },
-                )
-                monthItems.value = media.gallery(forceRefresh = true).itemsFor(month)
-            } catch (e: Exception) {
-                error.value = "${e::class.java.simpleName}: ${e.message}"
-            } finally {
-                committing.value = false
-                requested = emptyList()
-            }
-        }
+        trashRun.start(state.value.condemned)
     }
 
     class Factory(

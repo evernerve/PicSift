@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -28,6 +29,7 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,7 +37,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.evernerve.picsift.core.designsystem.Motion
@@ -46,6 +50,8 @@ import com.evernerve.picsift.core.permission.MediaAccess
 import com.evernerve.picsift.core.permission.MediaPermissions
 import com.evernerve.picsift.data.MediaScanner
 import com.evernerve.picsift.data.repository.DecisionRepository
+import com.evernerve.picsift.domain.DailyPick
+import com.evernerve.picsift.domain.SweepState
 import com.evernerve.picsift.domain.VideoExportPlan
 import com.evernerve.picsift.domain.model.Decision
 import com.evernerve.picsift.domain.model.EditKind
@@ -57,9 +63,14 @@ import com.evernerve.picsift.feature.onboarding.PermissionScreen
 import com.evernerve.picsift.feature.onboarding.WelcomeScreen
 import com.evernerve.picsift.feature.summary.SummaryScreen
 import com.evernerve.picsift.feature.summary.SummaryViewModel
+import com.evernerve.picsift.feature.summary.TrashRun
+import com.evernerve.picsift.feature.sweep.DailyFinished
 import com.evernerve.picsift.feature.sweep.SweepScreen
 import com.evernerve.picsift.feature.sweep.SweepViewModel
+import com.evernerve.picsift.feature.videos.VideosScreen
+import com.evernerve.picsift.feature.videos.VideosViewModel
 import com.evernerve.picsift.work.CollageWorker
+import com.evernerve.picsift.work.ReminderWorker
 import com.evernerve.picsift.work.TrimExportWorker
 import kotlinx.coroutines.launch
 import java.time.YearMonth
@@ -71,26 +82,46 @@ class MainActivity : ComponentActivity() {
         // follows the system and draws black icons on black while the phone is in light mode.
         val bars = SystemBarStyle.dark(Color.TRANSPARENT)
         enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
+        // Not after a rotation: the intent is still the one from the notification then.
+        if (savedInstanceState == null) openDaily(intent)
         setContent {
-            PicSiftTheme { PicSiftRoot() }
+            PicSiftTheme { PicSiftRoot(dailyRequested) }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openDaily(intent)
+    }
+
+    /** Set when the reminder was tapped, until the screen has opened. */
+    private val dailyRequested = mutableStateOf(false)
+
+    private fun openDaily(intent: Intent) {
+        if (intent.getBooleanExtra(EXTRA_OPEN_DAILY, false)) dailyRequested.value = true
+    }
+
+    companion object {
+        const val EXTRA_OPEN_DAILY = "open_daily"
     }
 }
 
 /**
- * Three destinations, so navigation is a saved string rather than Navigation Compose.
+ * A few destinations, so navigation is a saved string rather than Navigation Compose.
  *
  * The library would buy route parsing, deep links and a back stack that this app does not have a use
  * for. A saved string, an AnimatedContent and a BackHandler are the whole requirement. Encoded
- * as `""`, `"sweep:<monthKey>"` or `"summary:<monthKey>"`, and stored via rememberSaveable so a
- * rotation or process death returns to the same screen.
+ * as `""`, `"daily"`, `"videos"`, `"sweep:<monthKey>"` or `"summary:<monthKey>"`, and stored via
+ * rememberSaveable so a rotation or process death returns to the same screen.
  */
 private const val MONTHS_ROUTE = ""
+private const val DAILY_ROUTE = "daily"
+private const val VIDEOS_ROUTE = "videos"
 private const val SWEEP_PREFIX = "sweep:"
 private const val SUMMARY_PREFIX = "summary:"
 
 @Composable
-private fun PicSiftRoot() {
+private fun PicSiftRoot(dailyRequested: MutableState<Boolean>) {
     val context = LocalContext.current
     val container = remember { (context.applicationContext as PicSiftApp).container }
 
@@ -106,6 +137,13 @@ private fun PicSiftRoot() {
         mutableStateOf(!prefs.hasOnboarded && MediaPermissions.current(context) != MediaAccess.Full)
     }
     var deniedThisSession by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(dailyRequested.value) {
+        if (dailyRequested.value) {
+            route = DAILY_ROUTE
+            dailyRequested.value = false
+        }
+    }
 
     val insets = WindowInsets.systemBars.asPaddingValues()
 
@@ -139,6 +177,35 @@ private fun PicSiftRoot() {
         if (access != MediaAccess.Denied) monthsVm.load(forceRefresh = true)
     }
 
+    var reminderHour by remember { mutableStateOf(prefs.reminderHour) }
+    fun setReminder(hour: Int?) {
+        reminderHour = hour
+        prefs.reminderHour = hour
+        ReminderWorker.schedule(context, hour)
+    }
+    val notificationLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            setReminder(ReminderWorker.DEFAULT_HOUR)
+        } else {
+            Toast.makeText(
+                context,
+                "Allow notifications for PicSift in the phone's settings first.",
+                Toast.LENGTH_LONG,
+            ).show()
+        }
+    }
+    // Asked for here and nowhere else: only someone who wants a reminder should ever see the dialog.
+    val onSetReminder = { hour: Int? ->
+        if (hour == null || NotificationManagerCompat.from(context).areNotificationsEnabled()) {
+            setReminder(hour)
+        } else {
+            // Before Android 13 there is no dialog, and this answers "denied" right away.
+            notificationLauncher.launch("android.permission.POST_NOTIFICATIONS")
+        }
+    }
+
     // Access can change outside the app entirely -- revoked or widened in system settings, then
     // straight back here. Re-checking on resume is the only way to notice.
     LifecycleResumeEffect(Unit) {
@@ -146,6 +213,8 @@ private fun PicSiftRoot() {
         if (fresh != access) {
             access = fresh
             if (fresh != MediaAccess.Denied) monthsVm.load(forceRefresh = true)
+        } else if (fresh == MediaAccess.Full) {
+            monthsVm.refreshDaily()
         }
         onPauseOrDispose { }
     }
@@ -169,6 +238,8 @@ private fun PicSiftRoot() {
             },
             onTogglePrivacy = monthsVm::togglePrivacy,
             onOpenMonth = onOpenMonth,
+            onOpenVideos = { route = VIDEOS_ROUTE },
+            onOpenDaily = { route = DAILY_ROUTE },
             gridState = monthsGridState,
             animateEntry = !tilesHaveAnimated,
             onEntryAnimated = { tilesHaveAnimated = true },
@@ -183,6 +254,8 @@ private fun PicSiftRoot() {
                 },
                 onToggleCompleted = monthsVm::toggleShowCompleted,
                 onRescan = { monthsVm.load(forceRefresh = true) },
+                reminderHour = reminderHour,
+                onSetReminder = onSetReminder,
                 onDismiss = { optionsOpen = false },
             )
         }
@@ -270,6 +343,23 @@ private fun PicSiftRoot() {
                 )
             }
 
+            shown == DAILY_ROUTE -> DailyRoute(
+                container = container,
+                insets = insets,
+                onRemindMe = { onSetReminder(ReminderWorker.DEFAULT_HOUR) }.takeIf { reminderHour == null },
+                onReview = { month -> route = SUMMARY_PREFIX + DecisionRepository.monthKey(month) },
+                onClose = { route = MONTHS_ROUTE },
+            )
+
+            shown == VIDEOS_ROUTE -> VideosRoute(
+                container = container,
+                insets = insets,
+                onClose = {
+                    monthsVm.load(forceRefresh = true)
+                    route = MONTHS_ROUTE
+                },
+            )
+
             else -> Months(onOpenMonth = ::open)
         }
     }
@@ -284,14 +374,18 @@ private fun SweepRoute(
     onReview: () -> Unit,
     onNextMonth: () -> Unit,
     onClose: () -> Unit,
+    /** Only these items of the month, or null for all of it. */
+    only: List<Long>? = null,
+    /** What to show at the end instead of the month's own summary. */
+    finished: (@Composable (SweepState, Modifier) -> Unit)? = null,
 ) {
     val month = remember(monthKey) { parseMonthKey(monthKey) }
 
-    // Keyed on the month so switching months builds a fresh view model rather than reusing one
+    // Keyed on what is shown, so switching months builds a fresh view model rather than reusing one
     // still holding the previous month's items.
     val vm: SweepViewModel = viewModel(
-        key = "sweep-$monthKey",
-        factory = SweepViewModel.Factory(month, container),
+        key = "sweep-$monthKey-${only?.joinToString().orEmpty()}",
+        factory = SweepViewModel.Factory(month, container, only),
     )
     val state by vm.state.collectAsState()
     val strip by vm.strip.collectAsState()
@@ -375,8 +469,6 @@ private fun SweepRoute(
                 CollageWorker.enqueue(
                     context = context,
                     ids = set.map { it.id },
-                    widths = set.map { it.width },
-                    heights = set.map { it.height },
                     // The earliest capture in the set, so the collage files itself under the month
                     // it belongs to rather than turning up as something taken today.
                     dateTakenMs = set.mapNotNull { it.dateTakenMs }.minOrNull(),
@@ -387,7 +479,87 @@ private fun SweepRoute(
         },
         onClearCollage = vm::clearCollage,
         insets = insets,
+        finished = finished?.let { show -> { modifier -> show(state, modifier) } },
     )
+}
+
+/** Today's handful: a normal sweep that stops after ten. */
+@Composable
+private fun DailyRoute(
+    container: AppContainer,
+    insets: PaddingValues,
+    onRemindMe: (() -> Unit)?,
+    onReview: (YearMonth?) -> Unit,
+    onClose: () -> Unit,
+) {
+    val daily by container.daily.state.collectAsState()
+    val scope = rememberCoroutineScope()
+    // Held on to, so midnight does not swap the photos under someone's finger.
+    var pick by remember { mutableStateOf<DailyPick?>(null) }
+    LaunchedEffect(Unit) {
+        pick = container.daily.refresh().pick
+        // The gallery can run out between the reminder and the tap.
+        if (pick == null) onClose()
+    }
+    val shown = pick ?: return
+    val month = shown.month
+
+    SweepRoute(
+        monthKey = DecisionRepository.monthKey(month),
+        container = container,
+        insets = insets,
+        nextMonth = null,
+        onReview = { onReview(month) },
+        onNextMonth = {},
+        onClose = onClose,
+        only = shown.ids,
+        finished = { state, modifier ->
+            LaunchedEffect(Unit) { scope.launch { container.daily.finishToday() } }
+            DailyFinished(state, daily.streak, onRemindMe, { onReview(month) }, onClose, modifier)
+        },
+    )
+}
+
+@Composable
+private fun VideosRoute(container: AppContainer, insets: PaddingValues, onClose: () -> Unit) {
+    val vm: VideosViewModel = viewModel(factory = VideosViewModel.Factory(container))
+    val state by vm.state.collectAsState()
+    LaunchedEffect(vm) { vm.reload() }
+    TrashConfirmation(vm.trashRun)
+    BackHandler(onBack = onClose)
+
+    VideosScreen(
+        state = state,
+        onMark = vm::mark,
+        onKeep = vm::keep,
+        onTakeBack = vm::takeBack,
+        onCommit = vm::commit,
+        onClose = onClose,
+        insets = insets,
+    )
+}
+
+/** Shows Android's own confirmations for [run], one after the other. */
+@Composable
+private fun TrashConfirmation(run: TrashRun) {
+    val pendingIntent by run.pendingIntent.collectAsState()
+
+    // The trash confirmation is a system dialog reached through an IntentSender rather than a
+    // normal Activity. The result code is not consulted: a cancelled dialog can still have trashed
+    // part of a batch, so MediaStore is asked what actually happened instead.
+    val trashLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult(),
+    ) {
+        run.onBatchResult()
+    }
+
+    // A large month is split across several confirmations; each one appears here in turn.
+    LaunchedEffect(pendingIntent) {
+        pendingIntent?.let { intent ->
+            trashLauncher.launch(IntentSenderRequest.Builder(intent).build())
+            run.onIntentLaunched()
+        }
+    }
 }
 
 @Composable
@@ -406,26 +578,10 @@ private fun SummaryRoute(
         factory = SummaryViewModel.Factory(month, container),
     )
     val state by vm.state.collectAsState()
-    val pendingIntent by vm.pendingIntent.collectAsState()
 
     LaunchedEffect(vm) { vm.reload() }
 
-    // The trash confirmation is a system dialog reached through an IntentSender rather than a
-    // normal Activity. The result code is not consulted: a cancelled dialog can still have trashed
-    // part of a batch, so the view model asks MediaStore what actually happened instead.
-    val trashLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartIntentSenderForResult(),
-    ) {
-        vm.onBatchResult()
-    }
-
-    // A large month is split across several confirmations; each one appears here in turn.
-    LaunchedEffect(pendingIntent) {
-        pendingIntent?.let { intent ->
-            trashLauncher.launch(IntentSenderRequest.Builder(intent).build())
-            vm.onIntentLaunched()
-        }
-    }
+    TrashConfirmation(vm.trashRun)
 
     BackHandler(onBack = onClose)
 

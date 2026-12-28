@@ -1,10 +1,11 @@
 package com.evernerve.picsift.work
 
+import android.content.ContentResolver
 import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.ImageDecoder
 import android.graphics.Paint
 import android.graphics.Rect
 import android.net.Uri
@@ -42,20 +43,12 @@ class CollageWorker(
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val ids = inputData.getLongArray(KEY_IDS)?.toList().orEmpty()
-        val widths = inputData.getIntArray(KEY_WIDTHS)?.toList().orEmpty()
-        val heights = inputData.getIntArray(KEY_HEIGHTS)?.toList().orEmpty()
         val dateTakenMs = inputData.getLong(KEY_DATE_TAKEN_MS, 0L)
 
-        if (ids.size < 2 || ids.size != widths.size || ids.size != heights.size) {
-            return@withContext Result.failure()
-        }
+        if (ids.size < 2) return@withContext Result.failure()
 
         val resolver = applicationContext.contentResolver
-        val aspects = widths.indices.map { i ->
-            val w = widths[i]
-            val h = heights[i]
-            if (w > 0 && h > 0) w.toFloat() / h else 1f
-        }
+        val aspects = ids.map { displayedAspect(resolver, imageUri(it)) ?: 1f }
 
         val layout = CollagePlanner.plan(aspects)
         if (layout.width <= 0 || layout.height <= 0) return@withContext Result.failure()
@@ -110,35 +103,34 @@ class CollageWorker(
     }
 
     /**
-     * Decodes only as many pixels as the placement needs.
+     * Width over height as the photo is meant to be seen.
      *
-     * inSampleSize halves the decode in powers of two, so a 4000px photo destined for a 500px slot
-     * is read at 500px rather than being decoded in full and thrown away. This is the difference
-     * between a collage that works and one that runs the phone out of memory.
+     * Asked of the photo itself. A phone held upright usually stores the picture lying on its side
+     * with a note to turn it, so the stored width and height describe a landscape photo.
+     * ImageDecoder reads that note, here and in [decodeScaled].
      */
+    private fun displayedAspect(resolver: ContentResolver, uri: Uri): Float? = runCatching {
+        var aspect: Float? = null
+        ImageDecoder.decodeBitmap(ImageDecoder.createSource(resolver, uri)) { decoder, info, _ ->
+            aspect = info.size.width.toFloat() / info.size.height
+            // Only the size matters here, so as little as possible is decoded.
+            decoder.setTargetSampleSize(32)
+        }.recycle()
+        aspect
+    }.getOrNull()
+
+    /** Decodes a photo, turned the right way up, at just the size it gets in the collage. */
     private fun decodeScaled(
-        resolver: android.content.ContentResolver,
+        resolver: ContentResolver,
         uri: Uri,
         targetWidth: Int,
         targetHeight: Int,
     ): Bitmap? = runCatching {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-
-        var sample = 1
-        while (
-            bounds.outWidth / (sample * 2) >= targetWidth &&
-            bounds.outHeight / (sample * 2) >= targetHeight
-        ) {
-            sample *= 2
+        ImageDecoder.decodeBitmap(ImageDecoder.createSource(resolver, uri)) { decoder, _, _ ->
+            decoder.setTargetSize(targetWidth, targetHeight)
+            // The default is a hardware bitmap, which cannot be drawn onto the collage's canvas.
+            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
         }
-
-        val options = BitmapFactory.Options().apply {
-            inSampleSize = sample
-            inPreferredConfig = Bitmap.Config.ARGB_8888
-        }
-        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
     }.getOrNull()
 
     private fun publish(bitmap: Bitmap, dateTakenMs: Long?): Uri? {
@@ -191,24 +183,18 @@ class CollageWorker(
         const val TAG_COLLAGE = "picsift-collage"
 
         private const val KEY_IDS = "ids"
-        private const val KEY_WIDTHS = "widths"
-        private const val KEY_HEIGHTS = "heights"
         private const val KEY_DATE_TAKEN_MS = "dateTakenMs"
         const val KEY_OUTPUT_URI = "outputUri"
 
         fun enqueue(
             context: Context,
             ids: List<Long>,
-            widths: List<Int>,
-            heights: List<Int>,
             dateTakenMs: Long?,
         ) {
             val request = OneTimeWorkRequestBuilder<CollageWorker>()
                 .setInputData(
                     workDataOf(
                         KEY_IDS to ids.toLongArray(),
-                        KEY_WIDTHS to widths.toIntArray(),
-                        KEY_HEIGHTS to heights.toIntArray(),
                         KEY_DATE_TAKEN_MS to (dateTakenMs ?: 0L),
                     )
                 )

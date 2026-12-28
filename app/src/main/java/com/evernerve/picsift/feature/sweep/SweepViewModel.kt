@@ -26,6 +26,8 @@ import java.time.YearMonth
 
 class SweepViewModel(
     private val month: YearMonth?,
+    /** Only these items of the month, or null for all of it. */
+    private val only: List<Long>?,
     private val media: MediaRepository,
     private val decisions: DecisionRepository,
     private val frames: FrameExtractor,
@@ -164,13 +166,14 @@ class SweepViewModel(
      */
     fun reload() {
         viewModelScope.launch {
-            // Same filter the grid used. Without this, tapping a month that reads "12 videos" would
-            // open a queue of two hundred photos.
-            val gallery = media.gallery().filtered(session.filter.value)
-            orderedItems.value = SweepState.reviewOrder(
-                items = gallery.itemsFor(month),
-                nowMs = System.currentTimeMillis(),
-            )
+            val items = if (only != null) {
+                media.gallery().itemsFor(month).filter { it.id in only }
+            } else {
+                // Same filter the grid used. Without this, tapping a month that reads "12 videos"
+                // would open a queue of two hundred photos.
+                media.gallery().filtered(session.filter.value).itemsFor(month)
+            }
+            orderedItems.value = SweepState.reviewOrder(items, nowMs = System.currentTimeMillis())
         }
     }
 
@@ -197,7 +200,7 @@ class SweepViewModel(
         viewModelScope.launch {
             // The database decides *what* to undo, since it holds the timestamps that establish
             // which decision was last. Only then is the override cleared.
-            val reverted = decisions.undoLast(month) ?: return@launch
+            val reverted = decisions.undoLast(month, only) ?: return@launch
             optimistic.value = optimistic.value + (reverted to null)
             // Undo pulls the card out of a pending collage as well. Leaving it in would mean a photo
             // you had just taken back still silently ending up in the finished image.
@@ -268,11 +271,13 @@ class SweepViewModel(
     class Factory(
         private val month: YearMonth?,
         private val container: AppContainer,
+        private val only: List<Long>? = null,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
             SweepViewModel(
                 month,
+                only,
                 container.media,
                 container.decisions,
                 container.frames,

@@ -79,6 +79,17 @@ interface DecisionDao {
     )
     suspend fun mostRecentUncommitted(yearMonth: String): DecisionEntity?
 
+    /** The same, among a handful of items. */
+    @Query(
+        """
+        SELECT * FROM decisions
+        WHERE mediaId IN (:mediaIds) AND committed = 0
+        ORDER BY decidedAtMs DESC, mediaId DESC
+        LIMIT 1
+        """
+    )
+    suspend fun mostRecentUncommittedOf(mediaIds: List<Long>): DecisionEntity?
+
     /** The whole ledger, for the month grid. A few thousand narrow rows at most. */
     @Query("SELECT * FROM decisions")
     fun allFlow(): Flow<List<DecisionEntity>>

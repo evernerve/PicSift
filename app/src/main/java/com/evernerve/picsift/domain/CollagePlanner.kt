@@ -1,5 +1,7 @@
 package com.evernerve.picsift.domain
 
+import kotlin.math.abs
+import kotlin.math.ln
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 import kotlin.math.sqrt
@@ -37,13 +39,11 @@ object CollagePlanner {
     /** Nominal width used to decide row composition before the canvas is scaled to its budget. */
     private const val NOMINAL_WIDTH = 1_000f
 
-    /**
-     * Row height at the nominal width below which a row is considered full.
-     *
-     * Larger values mean fewer photos per row and taller rows. 300 against a nominal 1000 gives
-     * roughly three landscape photos per row, which reads well on a phone and in print.
-     */
-    private const val TARGET_ROW_HEIGHT = 300f
+    /** The shape to aim for: upright, like the phone it is looked at on and the photos it holds. */
+    private const val TARGET_ASPECT = 0.7
+
+    /** Narrower than any phone. Two upright photos go side by side rather than into a ribbon. */
+    private const val NARROWEST_ASPECT = 0.4
 
     /** Hard ceiling on output pixels, whatever the count. Beyond this, encoding gets slow and the
      *  bitmap gets risky on modest devices. */
@@ -79,14 +79,14 @@ object CollagePlanner {
         if (safe.isEmpty() || budgetPixels <= 0L) return CollageLayout(0, 0, emptyList())
 
         val gap = NOMINAL_WIDTH * GAP_FRACTION
-        val rows = groupIntoRows(safe, gap)
+        val rows = groupIntoRows(safe)
 
         // Lay the rows out at the nominal width to discover the canvas proportions.
         var nominalHeight = gap
         val nominalRows = rows.map { row ->
             val aspectSum = row.sumOf { safe[it].toDouble() }.toFloat()
             val available = NOMINAL_WIDTH - gap * (row.size + 1)
-            val rowHeight = if (aspectSum > 0f) available / aspectSum else TARGET_ROW_HEIGHT
+            val rowHeight = if (aspectSum > 0f) available / aspectSum else NOMINAL_WIDTH
             val top = nominalHeight
             nominalHeight += rowHeight + gap
             row to (top to rowHeight)
@@ -126,32 +126,43 @@ object CollagePlanner {
     }
 
     /**
-     * Greedy row packing: keep adding photos to a row until it would become too short.
+     * Splits the photos, in order, into the number of rows that brings the canvas closest to
+     * [TARGET_ASPECT].
      *
-     * Greedy rather than optimal on purpose. A balanced partition would even out row heights
-     * slightly better, but it costs exponential search for a difference nobody looking at a collage
-     * would notice.
+     * Filling rows up one after the other looks simpler, but it puts three upright photos side by
+     * side and makes a wide strip out of them.
      */
-    private fun groupIntoRows(aspects: List<Float>, gap: Float): List<List<Int>> {
+    private fun groupIntoRows(aspects: List<Float>): List<List<Int>> {
+        // Gaps left out: they are the same few pixels whichever way the photos are split.
+        fun canvasAspect(rows: List<List<Int>>): Double =
+            1.0 / rows.sumOf { row -> 1.0 / row.sumOf { aspects[it].toDouble() } }
+
+        val splits = (1..aspects.size).map { balancedRows(aspects, it) }
+        return splits
+            .filter { canvasAspect(it) >= NARROWEST_ASPECT }
+            .ifEmpty { splits.take(1) }
+            .minBy { abs(ln(canvasAspect(it) / TARGET_ASPECT)) }
+    }
+
+    /** [count] rows of about the same height, so no photo ends up far larger than the others. */
+    private fun balancedRows(aspects: List<Float>, count: Int): List<List<Int>> {
+        val total = aspects.sum()
         val rows = mutableListOf<List<Int>>()
-        var current = mutableListOf<Int>()
-        var aspectSum = 0f
-
-        aspects.forEachIndexed { index, aspect ->
-            current += index
-            aspectSum += aspect
-            val available = NOMINAL_WIDTH - gap * (current.size + 1)
-            val rowHeight = available / aspectSum
-            if (rowHeight <= TARGET_ROW_HEIGHT) {
-                rows += current
-                current = mutableListOf()
-                aspectSum = 0f
-            }
+        var next = 0
+        var placed = 0f
+        repeat(count) { row ->
+            val goal = total * (row + 1) / count
+            val rowsAfter = count - row - 1
+            val start = next
+            do {
+                placed += aspects[next]
+                next++
+            } while (
+                aspects.size - next > rowsAfter &&
+                (rowsAfter == 0 || placed + aspects[next] / 2 <= goal)
+            )
+            rows += (start until next).toList()
         }
-
-        // A trailing partial row is kept rather than merged backwards: merging would push the last
-        // row above the others in height and make the collage look unfinished at the bottom.
-        if (current.isNotEmpty()) rows += current
         return rows
     }
 }

@@ -28,6 +28,7 @@ import com.evernerve.picsift.core.designsystem.Spacing
 import com.evernerve.picsift.core.designsystem.ToggleRow
 import com.evernerve.picsift.core.designsystem.pressable
 import com.evernerve.picsift.domain.model.MonthSort
+import com.evernerve.picsift.work.ReminderWorker
 
 /** How the month grid is shown. Settings people touch now and then, kept off the home screen. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -37,6 +38,8 @@ fun ViewOptionsSheet(
     onSetSort: (MonthSort) -> Unit,
     onToggleCompleted: () -> Unit,
     onRescan: () -> Unit,
+    reminderHour: Int?,
+    onSetReminder: (Int?) -> Unit,
     onDismiss: () -> Unit,
 ) {
     ModalBottomSheet(
@@ -46,7 +49,7 @@ fun ViewOptionsSheet(
         containerColor = PicSiftColors.SurfaceContainer,
         contentColor = PicSiftColors.Paper,
     ) {
-        ViewOptions(state, onSetSort, onToggleCompleted, onRescan)
+        ViewOptions(state, onSetSort, onToggleCompleted, onRescan, reminderHour, onSetReminder)
     }
 }
 
@@ -56,6 +59,9 @@ fun ViewOptions(
     onSetSort: (MonthSort) -> Unit,
     onToggleCompleted: () -> Unit,
     onRescan: () -> Unit,
+    /** Hour of the daily reminder, or null while it is off. */
+    reminderHour: Int?,
+    onSetReminder: (Int?) -> Unit,
     padding: PaddingValues = PaddingValues(start = Spacing.lg, end = Spacing.lg, bottom = Spacing.lg),
 ) {
     Column(Modifier.padding(padding)) {
@@ -68,6 +74,19 @@ fun ViewOptions(
         )
         Spacer(Modifier.height(Spacing.sm))
         ToggleRow("Show finished months", state.showCompleted, onToggleCompleted)
+        ToggleRow(
+            label = "Remind me every day",
+            checked = reminderHour != null,
+            onToggle = { onSetReminder(if (reminderHour == null) ReminderWorker.DEFAULT_HOUR else null) },
+        )
+        if (reminderHour != null) {
+            SegmentedControl(
+                options = ReminderWorker.HOURS.map { "$it:00" },
+                selectedIndex = ReminderWorker.HOURS.indexOf(reminderHour),
+                onSelect = { onSetReminder(ReminderWorker.HOURS[it]) },
+            )
+            Spacer(Modifier.height(Spacing.sm))
+        }
         Row(
             Modifier
                 .pressable(onClick = onRescan, enabled = !state.loading, pressedScale = 0.98f)

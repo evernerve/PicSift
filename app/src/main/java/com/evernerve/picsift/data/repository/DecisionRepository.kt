@@ -34,10 +34,15 @@ class DecisionRepository(private val dao: DecisionDao) {
     /**
      * Reverses the most recent uncommitted decision in this month.
      *
+     * @param among limits it to these items, for a session that shows only part of the month: a
+     *   choice made elsewhere must not be undone from there without being seen.
      * @return the media id that was reverted, or null if there was nothing to undo.
      */
-    suspend fun undoLast(month: YearMonth?): Long? {
-        val last = dao.mostRecentUncommitted(monthKey(month)) ?: return null
+    suspend fun undoLast(month: YearMonth?, among: List<Long>? = null): Long? {
+        val last = when (among) {
+            null -> dao.mostRecentUncommitted(monthKey(month))
+            else -> dao.mostRecentUncommittedOf(among)
+        } ?: return null
         dao.delete(last.mediaId)
         return last.mediaId
     }
@@ -87,6 +92,9 @@ class DecisionRepository(private val dao: DecisionDao) {
             )
         )
     }
+
+    /** Takes back the decision on one item. */
+    suspend fun forget(mediaId: Long) = dao.delete(mediaId)
 
     /** Forgets every decision in this month, returning it to untouched. */
     suspend fun resetMonth(month: YearMonth?) = dao.clearMonth(monthKey(month))

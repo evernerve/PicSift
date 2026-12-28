@@ -179,7 +179,7 @@ def real_photos():
     return [sk / "coffee.png", sk / "chelsea.png", sl / "china.jpg", sl / "flower.jpg", sk / "rocket.jpg"]
 
 
-def save(img, path, taken):
+def save(img, path, taken, sideways=False):
     exif = Image.Exif()
     stamp = taken.strftime("%Y:%m:%d %H:%M:%S")
     exif[306] = stamp
@@ -190,6 +190,9 @@ def save(img, path, taken):
     img = img.resize((round(img.width * scale), round(img.height * scale)), Image.LANCZOS)
     grain = np.random.default_rng(1).normal(0, 3, (img.height, img.width, 1)).astype(np.int16)
     img = Image.fromarray(np.clip(np.asarray(img, np.int16) + grain, 0, 255).astype(np.uint8))
+    if sideways:  # how most phones store an upright photo: lying down, with a note to turn it
+        img = img.transpose(Image.ROTATE_90)
+        exif[274] = 6
     img.save(path, quality=92, exif=exif)
     os.utime(path, (taken.timestamp(), taken.timestamp()))
 
@@ -226,7 +229,7 @@ def main(out):
                 continue
             draw, sky = SCENES[scene % len(SCENES)]
             scene += 1
-            save(draw(rng, sky), path, taken)
+            save(draw(rng, sky), path, taken, sideways=month == 10)
         for v in range(videos):
             # Early in the month, so that the video is the second card of its sweep.
             taken = datetime(year, month, 3, 8 + v, 40)

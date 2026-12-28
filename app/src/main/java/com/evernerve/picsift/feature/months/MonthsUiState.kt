@@ -27,6 +27,18 @@ data class MonthCard(
     val remaining: Int get() = (totalCount - decided).coerceAtLeast(0)
 }
 
+/** The way into the list of big videos. */
+data class VideosCard(val count: Int, val bytes: Long, val cover: MediaItem)
+
+/** The way into today's handful. */
+data class DailyCard(
+    val count: Int,
+    val month: YearMonth?,
+    val done: Boolean,
+    val streak: Int,
+    val cover: MediaItem?,
+)
+
 data class MonthsUiState(
     val loading: Boolean = true,
     val cards: List<MonthCard> = emptyList(),
@@ -38,6 +50,9 @@ data class MonthsUiState(
     val sort: MonthSort = MonthSort.NEWEST,
     val privacy: Boolean = false,
     val error: String? = null,
+    /** Null when there is none to show under the current filter. */
+    val videos: VideosCard? = null,
+    val daily: DailyCard? = null,
 ) {
     val visibleCards: List<MonthCard>
         get() = if (showCompleted) cards else cards.filterNot { it.isComplete }

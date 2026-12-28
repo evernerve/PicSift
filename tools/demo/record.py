@@ -271,10 +271,28 @@ def keep_card(number):
     raise RuntimeError(f"card {number} did not move")
 
 
+def scrub():
+    """Drags along the timeline of the video on screen, which must not move the card."""
+    x, y = find("^Position in the video$")
+    sh(f"input swipe {x - 200} {y} {x + 250} {y} 700")
+    print("times on screen after scrubbing:", [n[0] for n in nodes() if re.match(r"\d+:\d\d$", n[0])])
+
+
 def trim():
     home()
     open_month("September")
     keep_card(1)
+    shot("video-playing", 2)
+    card = position()
+    scrub()
+    shot("video-scrubbed", 0)
+    if position() != card:
+        raise RuntimeError("dragging the timeline moved the card")
+    tap("^Pause$", 1)
+    find("^Play$")
+    tap("^2x$|^Play twice as fast$", 1)
+    tap("^Play$", 2)
+    shot("video-fast", 0)
     tap("^Trim video$", 4)
     _, y = find("^(Pause|Play)$")
     strip = y + 189
@@ -318,9 +336,83 @@ def collage():
     if not made:
         raise RuntimeError("no collage in Pictures/PicSift")
     adb("pull", f"/sdcard/Pictures/PicSift/{made[-1]}", str(OUT / "collage-output.jpg"))
-    print("collage:", made[-1])
+    size = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=width,height", "-of", "csv=p=0",
+                           str(OUT / "collage-output.jpg")], capture_output=True, text=True).stdout.strip()
+    print("collage:", made[-1], size)
+    width, height = map(int, size.split(","))
+    if width >= height:
+        raise RuntimeError(f"three upright photos made a {size} collage")
     if taken_month("%collage%") != "2026-10":
         raise RuntimeError("the collage is filed under the wrong month")
+
+
+def videos():
+    home()
+    tap("^Big videos$", 4)
+    shot("videos")
+    size = r"^\d+ (MB|KB)$"
+    tap(size, 2)
+    shot("videos-marked")
+    x, y = find(size)
+    sh(f"input tap {x} {y}")
+    time.sleep(2)
+    if any(re.search("^Move .* to trash", n[0]) for n in nodes()):
+        raise RuntimeError("a second tap did not take the mark back")
+    sh(f"input swipe {x} {y} {x} {y} 900")
+    time.sleep(3)
+    shot("videos-watching")
+    scrub()
+    tap("^Keep$", 3)
+    shot("videos-next")
+    tap("^Undo the last choice$", 3)
+    tap("^Delete$", 3)
+    if any(n[0] == "Back to the list" for n in nodes()):
+        tap("^Back to the list$", 2)
+    shot("videos-ready")
+    tap("^Move 1 to trash", 3)
+    tap("(?i)^allow$", 4)
+    find(r"cleared\.$")
+    shot("videos-cleared")
+
+
+def reminder_jobs():
+    return re.findall(r"JOB #u0a\d+/(\d+): \S+ " + re.escape(PKG), sh("dumpsys jobscheduler"))
+
+
+def daily():
+    home()
+    tap("^View options$", 2)
+    tap("^Remind me every day$", 3)
+    shot("reminder-permission")
+    tap("(?i)^allow$", 2)
+    find("^19:00$")
+    shot("reminder-on")
+    sh("input keyevent BACK")
+    time.sleep(1)
+    sh("input keyevent HOME")
+    jobs = reminder_jobs()
+    print("reminder jobs:", jobs)
+    if len(jobs) != 1:
+        raise RuntimeError(f"expected one booked reminder, found {jobs}")
+    print(sh(f"cmd jobscheduler run -f {PKG} {jobs[0]}", check=False))
+    time.sleep(8)
+    sh("cmd statusbar expand-notifications")
+    shot("reminder", 3)
+    tap("then you are done", 5)
+    shot("daily")
+    for _ in range(40):
+        if any(n[0] == "Done for today." for n in nodes()):
+            break
+        swipe("keep", 2)
+    find(r"^Done for today\.$")
+    shot("daily-done", 1.5)
+    again = reminder_jobs()
+    print("reminder jobs after the run:", again)
+    if len(again) != 1:
+        raise RuntimeError("the next reminder was not booked")
+    home()
+    find("^Done today$")
+    shot("months-daily-done")
 
 
 def buttons():
@@ -344,7 +436,8 @@ def privacy():
 
 
 for title, fn in [("setup", setup), ("onboarding", onboarding), ("sweep and review", sweep),
-                  ("trim", trim), ("collage", collage), ("buttons", buttons), ("privacy mode", privacy), ("photo dates untouched", untouched)]:
+                  ("trim", trim), ("collage", collage), ("buttons", buttons), ("privacy mode", privacy),
+                  ("videos", videos), ("daily", daily), ("photo dates untouched", untouched)]:
     if not sys.argv[4:] or title in ("setup", "onboarding", "photo dates untouched", *sys.argv[4:]):
         step(title, fn)
 

@@ -12,6 +12,7 @@ import com.evernerve.picsift.core.session.SessionSettings
 import com.evernerve.picsift.data.FrameExtractor
 import com.evernerve.picsift.data.TrashManager
 import com.evernerve.picsift.data.db.PicSiftDatabase
+import com.evernerve.picsift.data.repository.DailyRepository
 import com.evernerve.picsift.data.repository.DecisionRepository
 import com.evernerve.picsift.data.repository.MediaRepository
 
@@ -50,6 +51,8 @@ class AppContainer(private val context: Context) {
     val session: SessionSettings = SessionSettings()
 
     val prefs: AppPrefs by lazy { AppPrefs(context) }
+
+    val daily: DailyRepository by lazy { DailyRepository(prefs, media, decisions) }
 }
 
 class PicSiftApp : Application(), SingletonImageLoader.Factory {

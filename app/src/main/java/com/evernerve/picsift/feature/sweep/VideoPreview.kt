@@ -1,13 +1,14 @@
 package com.evernerve.picsift.feature.sweep
 
 import android.view.TextureView
+import androidx.annotation.OptIn
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -17,16 +18,15 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import coil3.compose.AsyncImage
-import com.evernerve.picsift.core.designsystem.PicSiftColors
-import com.evernerve.picsift.core.designsystem.PicSiftIcons
-import com.evernerve.picsift.core.designsystem.RoundButton
-import com.evernerve.picsift.core.designsystem.Spacing
 import com.evernerve.picsift.data.MediaScanner
 import com.evernerve.picsift.domain.model.MediaItem
+import kotlinx.coroutines.delay
 import androidx.media3.common.MediaItem as ExoMediaItem
 
 /**
@@ -87,17 +87,27 @@ fun rememberSweepPlayer(): ExoPlayer {
  * @param onAspect the decoder's own idea of the frame shape. MediaStore's WIDTH/HEIGHT/ORIENTATION
  *   are only as good as whatever wrote the file, and for camera recordings they routinely disagree
  *   with what the decoder produces. The decoder cannot be wrong about the frame it is emitting.
+ * @param controls whether to show the timeline. Off while the clip is being trimmed: the editor has
+ *   its own, and shows the clip at the speed it is saved with.
  */
+@OptIn(UnstableApi::class)
 @Composable
 fun VideoPreview(
     item: MediaItem,
     player: ExoPlayer,
     onAspect: (Float) -> Unit,
     modifier: Modifier = Modifier,
+    controls: Boolean = true,
 ) {
     val uri = remember(item.id) { MediaScanner.uriFor(item) }
     var firstFrameRendered by remember(item.id) { mutableStateOf(false) }
     var muted by remember { mutableStateOf(true) }
+    var playing by remember { mutableStateOf(true) }
+    var positionMs by remember(item.id) { mutableLongStateOf(0L) }
+    var durationMs by remember(item.id) { mutableLongStateOf(item.durationMs ?: 0L) }
+    // Asked of the player, which outlives this card: someone who watches at double speed wants the
+    // next video that way too, also when a few photos come in between.
+    var fast by remember { mutableStateOf(player.playbackParameters.speed > 1f) }
 
     LaunchedEffect(item.id) {
         firstFrameRendered = false
@@ -110,6 +120,10 @@ fun VideoPreview(
         val listener = object : Player.Listener {
             override fun onRenderedFirstFrame() {
                 firstFrameRendered = true
+            }
+
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                playing = playWhenReady
             }
 
             override fun onVideoSizeChanged(videoSize: VideoSize) {
@@ -126,6 +140,19 @@ fun VideoPreview(
 
     LaunchedEffect(muted) {
         player.volume = if (muted) 0f else 1f
+    }
+
+    LaunchedEffect(fast, controls) {
+        player.playbackParameters = PlaybackParameters(if (fast && controls) FAST else 1f)
+    }
+
+    // ExoPlayer has no position callback, so the timeline has to ask.
+    LaunchedEffect(item.id, controls) {
+        while (controls) {
+            positionMs = player.currentPosition
+            if (player.duration > 0L) durationMs = player.duration
+            delay(50)
+        }
     }
 
     Box(modifier) {
@@ -152,15 +179,26 @@ fun VideoPreview(
             modifier = Modifier.fillMaxSize(),
         )
 
-        // A button rather than tap-anywhere: a tap detector would share the pointer input of the
-        // drag detector, the two competing over whether a short movement is a tap or a swipe. On the
-        // one gesture the whole app depends on, that trade is not worth a saved tap target.
-        RoundButton(
-            icon = if (muted) PicSiftIcons.SoundOff else PicSiftIcons.SoundOn,
-            description = if (muted) "Turn sound on" else "Turn sound off",
-            onClick = { muted = !muted },
-            background = PicSiftColors.Surface.copy(alpha = 0.55f),
-            modifier = Modifier.align(Alignment.BottomEnd).padding(Spacing.sm),
-        )
+        if (controls) {
+            VideoControls(
+                playing = playing,
+                fast = fast,
+                muted = muted,
+                positionMs = positionMs,
+                durationMs = durationMs,
+                onTogglePlay = { if (playing) player.pause() else player.play() },
+                onToggleFast = { fast = !fast },
+                onToggleSound = { muted = !muted },
+                // Keeps the decoder ready between seeks, so the picture follows the finger.
+                onScrubbing = { player.setScrubbingModeEnabled(it) },
+                onSeek = {
+                    positionMs = it
+                    player.seekTo(it)
+                },
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        }
     }
 }
+
+private const val FAST = 2f

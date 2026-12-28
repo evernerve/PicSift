@@ -129,7 +129,7 @@ fun MonthFinished(
 }
 
 @Composable
-private fun Figure(value: String, label: String, color: Color) {
+internal fun Figure(value: String, label: String, color: Color) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(value, style = MaterialTheme.typography.displaySmall, color = color, maxLines = 1)
         Text(label, style = MaterialTheme.typography.labelMedium, color = PicSiftColors.OnSurfaceVariant)
@@ -143,7 +143,7 @@ private fun Note(text: String) {
 
 /** Three photos that open like a hand of cards. */
 @Composable
-private fun Fan(photos: List<MediaItem>, modifier: Modifier) {
+internal fun Fan(photos: List<MediaItem>, modifier: Modifier) {
     var open by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { open = true }
     val spread by animateFloatAsState(if (open) 1f else 0f, Motion.arrive(), label = "fan")

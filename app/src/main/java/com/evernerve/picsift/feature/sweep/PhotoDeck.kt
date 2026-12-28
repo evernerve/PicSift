@@ -108,7 +108,7 @@ fun PhotoDeck(
             modifier = Modifier.fillMaxSize(),
         ) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Photo(current, player) { Stamp(intent) }
+                Photo(current, player, videoControls = swipeEnabled) { Stamp(intent) }
             }
         }
     }
@@ -119,6 +119,7 @@ fun PhotoDeck(
 private fun Photo(
     item: MediaItem,
     player: ExoPlayer?,
+    videoControls: Boolean = false,
     overlay: @Composable BoxScope.() -> Unit = {},
 ) {
     // MediaStore's dimensions are only the opening guess: they are missing for some files and wrong
@@ -131,7 +132,13 @@ private fun Photo(
             .background(PicSiftColors.SurfaceContainer),
     ) {
         if (item.type == MediaType.VIDEO && player != null) {
-            VideoPreview(item, player, onAspect = { aspect = it }, modifier = Modifier.fillMaxSize())
+            VideoPreview(
+                item = item,
+                player = player,
+                onAspect = { aspect = it },
+                modifier = Modifier.fillMaxSize(),
+                controls = videoControls,
+            )
         } else {
             AsyncImage(
                 model = MediaScanner.uriFor(item).toString(),

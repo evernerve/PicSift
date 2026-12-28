@@ -86,6 +86,8 @@ fun SweepScreen(
     onClearCollage: () -> Unit,
     insets: PaddingValues,
     modifier: Modifier = Modifier,
+    /** What to show at the end instead of the month's own summary. */
+    finished: (@Composable (Modifier) -> Unit)? = null,
 ) {
     var intent by remember { mutableStateOf(SwipeIntent()) }
     var command by remember { mutableStateOf<SwipeCommand?>(null) }
@@ -151,6 +153,9 @@ fun SweepScreen(
                         color = PicSiftColors.OnSurfaceVariant,
                     )
                 }
+
+                current == null && finished != null ->
+                    finished(Modifier.weight(1f).padding(bottom = insets.calculateBottomPadding()))
 
                 current == null -> MonthFinished(
                     month = month,

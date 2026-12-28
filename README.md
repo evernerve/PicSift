@@ -66,13 +66,22 @@ happen — and it goes to Android's own recycle bin, recoverable for 30 days, no
   <img src="docs/media/life-light.png" width="100%" alt="Life of a photo: gallery, marked, in review, Android asks, trash. Undo, tap to keep, deny and restore lead back.">
 </picture>
 
-**Videos play while you sweep.** They autoplay muted and loop, with sound one tap away. Trim one
+**Ten a day.** If a whole month is still too much, *Today's 10* picks ten neighbours from one month,
+preferably the same month in an earlier year. Turn on the daily reminder and PicSift asks once a day,
+at the time you choose. It stays quiet when you have already done your ten.
+
+**Big videos first.** A handful of videos usually holds most of the space. *Big videos* lists all of
+them, largest first, with length and size. Tap what can go, or hold one to watch it and decide from
+there, one after the other.
+
+**Videos play while you sweep.** They autoplay muted and loop, with a timeline you can drag, double
+speed for the long ones, and sound one tap away. Trim one
 without breaking your rhythm: drag two handles over a strip of frames, optionally speed it up (to 4x)
 or lower its resolution, confirm, and the export runs in the background while you carry on. You can
 also save any single frame as a photo.
 
-**Collages.** Add photos to a collage as you sweep. They are laid out without cropping and saved to
-`Pictures/PicSift`.
+**Collages.** Add photos to a collage as you sweep. They are laid out upright, without cropping, and
+saved to `Pictures/PicSift`.
 
 **Photos only, videos only.** Filter the whole app to one media type when that's the job.
 
@@ -98,7 +107,8 @@ The build check fails if the finished APK asks for `INTERNET`. The libraries it 
 housekeeping permissions (such as reading network state and keeping a background export alive), none
 of which can send data.
 
-The only thing it asks you for: permission to read your photos and videos, because that's the app.
+It asks you for permission to read your photos and videos, because that's the app, and for
+notifications only if you turn on the daily reminder.
 Deleting goes through Android's own confirmation dialog, so the system asks you before anything
 moves — PicSift can't delete behind your back even if it wanted to.
 
@@ -139,9 +149,9 @@ fifteen-line container does the job), and a domain layer with no `android.*` imp
 that decides what happens to your files is unit-testable on the JVM.
 
 ```
-domain/     pure Kotlin: month bucketing, sweep state and progress, trim ranges, collage layout
+domain/     pure Kotlin: month bucketing, sweep state and progress, trim ranges, collage layout, today's ten
 data/       MediaStore access, Room ledger, trash, frame extraction
-feature/    months · sweep · summary
+feature/    months · sweep · videos · summary
 core/       design system, permissions, session settings
 work/       background video and collage export
 ```

@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.evernerve.picsift.AppContainer
 import com.evernerve.picsift.core.session.SessionSettings
+import com.evernerve.picsift.data.repository.DailyRepository
+import com.evernerve.picsift.data.repository.DailyState
 import com.evernerve.picsift.data.repository.DecisionRepository
 import com.evernerve.picsift.data.repository.Gallery
 import com.evernerve.picsift.data.repository.MediaRepository
@@ -23,6 +25,7 @@ import kotlinx.coroutines.launch
 class MonthsViewModel(
     private val media: MediaRepository,
     decisions: DecisionRepository,
+    private val daily: DailyRepository,
     private val session: SessionSettings,
 ) : ViewModel() {
 
@@ -46,7 +49,8 @@ class MonthsViewModel(
             decisions.decisionsByMonth(),
             combine(loading, error, showCompleted) { l, e, s -> Triple(l, e, s) },
             combine(session.filter, session.sort, session.privacy) { f, s, p -> Triple(f, s, p) },
-        ) { gallery, ledger, flags, prefs ->
+            daily.state,
+        ) { gallery, ledger, flags, prefs, daily ->
             val (loading, error, showCompleted) = flags
             val (filter, sort, privacy) = prefs
             MonthsUiState(
@@ -60,6 +64,9 @@ class MonthsViewModel(
                 sort = sort,
                 privacy = privacy,
                 error = error,
+                videos = gallery.videosCard(ledger),
+                // It goes through photos and videos alike, so it only belongs to the full view.
+                daily = if (filter == MediaFilter.ALL) gallery.dailyCard(daily) else null,
             )
         }.stateIn(
             scope = viewModelScope,
@@ -73,12 +80,18 @@ class MonthsViewModel(
             error.value = null
             try {
                 gallery.value = media.gallery(forceRefresh = forceRefresh)
+                daily.refresh()
             } catch (e: Exception) {
                 error.value = "${e::class.java.simpleName}: ${e.message}"
             } finally {
                 loading.value = false
             }
         }
+    }
+
+    /** The day can change while the app is in the background. */
+    fun refreshDaily() {
+        viewModelScope.launch { daily.refresh() }
     }
 
     fun toggleShowCompleted() {
@@ -123,9 +136,24 @@ class MonthsViewModel(
             )
         }
 
+    private fun Gallery.videosCard(ledger: Map<String, Map<Long, Decision>>): VideosCard? {
+        val videos = videosToClear(ledger)
+        return videos.firstOrNull()?.let { VideosCard(videos.size, videos.sumOf { it.sizeBytes }, cover = it) }
+    }
+
+    private fun Gallery.dailyCard(today: DailyState): DailyCard? = today.pick?.let { pick ->
+        DailyCard(
+            count = pick.ids.size,
+            month = pick.month,
+            done = today.doneToday,
+            streak = today.streak,
+            cover = itemsFor(pick.month).firstOrNull { it.id in pick.ids },
+        )
+    }
+
     class Factory(private val container: AppContainer) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
-            MonthsViewModel(container.media, container.decisions, container.session) as T
+            MonthsViewModel(container.media, container.decisions, container.daily, container.session) as T
     }
 }

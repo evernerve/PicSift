@@ -3,8 +3,10 @@ package com.evernerve.picsift.data.repository
 import android.content.ContentResolver
 import com.evernerve.picsift.data.MediaScanner
 import com.evernerve.picsift.domain.MonthBucketing
+import com.evernerve.picsift.domain.model.Decision
 import com.evernerve.picsift.domain.model.MediaFilter
 import com.evernerve.picsift.domain.model.MediaItem
+import com.evernerve.picsift.domain.model.MediaType
 import com.evernerve.picsift.domain.model.MonthBucket
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -53,6 +55,15 @@ data class Gallery(
             scanMillis = scanMillis,
         )
     }
+
+    /** Every video that has not been kept yet, largest first. */
+    fun videosToClear(ledger: Map<String, Map<Long, Decision>>): List<MediaItem> =
+        monthsInOrder
+            .flatMap { (month, items) ->
+                val decided = ledger[DecisionRepository.monthKey(month)].orEmpty()
+                items.filter { it.type == MediaType.VIDEO && decided[it.id] != Decision.KEEP }
+            }
+            .sortedByDescending { it.sizeBytes }
 
     companion object {
         val Empty = Gallery(LinkedHashMap(), emptyList(), 0, 0L, 0L)

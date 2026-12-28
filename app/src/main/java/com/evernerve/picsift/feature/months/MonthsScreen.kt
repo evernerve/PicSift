@@ -44,6 +44,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -85,6 +86,8 @@ fun MonthsScreen(
     onSetFilter: (MediaFilter) -> Unit,
     onTogglePrivacy: () -> Unit,
     onOpenMonth: (MonthCard) -> Unit,
+    onOpenVideos: () -> Unit,
+    onOpenDaily: () -> Unit,
     /**
      * Hoisted so the scroll position survives opening a month.
      *
@@ -172,6 +175,13 @@ fun MonthsScreen(
                         }
                     } else {
                         wide("done") { AllDone(state) }
+                    }
+                    if (state.daily != null || state.videos != null) {
+                        wide("shortcuts") {
+                            Arriving(index = 1, animate = animateEntry) {
+                                Shortcuts(state, onOpenDaily, onOpenVideos)
+                            }
+                        }
                     }
 
                     // Years only help when there is more than one, and only in date order.
@@ -311,6 +321,71 @@ private fun NextUpCard(card: MonthCard, privacy: Boolean, onClick: () -> Unit) {
                 Spacer(Modifier.height(Spacing.md))
                 ProgressTrack(card.progress)
             }
+        }
+    }
+}
+
+/** Two other ways in: a few for today, and the videos that take up the most space. */
+@Composable
+private fun Shortcuts(state: MonthsUiState, onOpenDaily: () -> Unit, onOpenVideos: () -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        state.daily?.let { daily ->
+            Shortcut(
+                icon = if (daily.done) PicSiftIcons.Check else PicSiftIcons.Sparkles,
+                iconColor = if (daily.done) PicSiftColors.Keep else PicSiftColors.Paper,
+                title = if (daily.done) "Done today" else "Today's ${daily.count}",
+                line = when {
+                    daily.streak >= 2 -> "${daily.streak} days in a row"
+                    daily.done -> "See you tomorrow"
+                    else -> daily.month.monthAndYear()
+                },
+                cover = daily.cover,
+                privacy = state.privacy,
+                onClick = onOpenDaily,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        state.videos?.let { videos ->
+            Shortcut(
+                icon = PicSiftIcons.Film,
+                iconColor = PicSiftColors.Paper,
+                title = "Big videos",
+                line = "${videos.count}  ·  ${formatBytes(videos.bytes)}",
+                cover = videos.cover,
+                privacy = state.privacy,
+                onClick = onOpenVideos,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun Shortcut(
+    icon: ImageVector,
+    iconColor: Color,
+    title: String,
+    line: String,
+    cover: MediaItem?,
+    privacy: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier,
+) {
+    PhotoPanel(cover, privacy, onClick, modifier.height(132.dp), Corner.card, photoAlpha = 0.6f) {
+        IconBadge(icon, iconColor, description = null, size = 32.dp, modifier = Modifier.padding(14.dp))
+        Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 16.dp, vertical = 14.dp)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.headlineSmall,
+                color = PicSiftColors.Paper,
+                maxLines = 1,
+            )
+            Text(
+                line,
+                style = MaterialTheme.typography.labelMedium,
+                color = PicSiftColors.Paper.copy(alpha = 0.78f),
+                maxLines = 1,
+            )
         }
     }
 }

@@ -57,6 +57,36 @@ class CollagePlannerTest {
         }
     }
 
+    // ---------- the shape ----------
+
+    @Test
+    fun `three or more upright photos make an upright collage`() {
+        (3..14).forEach { count ->
+            val layout = CollagePlanner.plan(List(count) { portrait })
+            assertTrue(
+                "$count upright photos made a ${layout.width}x${layout.height} collage",
+                layout.height > layout.width,
+            )
+        }
+    }
+
+    @Test
+    fun `wide photos are stacked instead of lined up into a strip`() {
+        (2..14).forEach { count ->
+            val layout = CollagePlanner.plan(List(count) { landscape })
+            assertTrue(
+                "$count wide photos made a ${layout.width}x${layout.height} collage",
+                layout.width.toFloat() / layout.height in 0.4f..1.1f,
+            )
+        }
+    }
+
+    @Test
+    fun `photos stay in the order they were added`() {
+        val layout = CollagePlanner.plan(listOf(portrait, landscape, square, portrait, portrait, landscape, square))
+        assertEquals((0..6).toList(), layout.placements.map { it.index })
+    }
+
     // ---------- the no-distortion promise ----------
 
     @Test
